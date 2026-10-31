@@ -5,9 +5,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from server.routes import RouteContext
 from server.routes import _error
-
-RouteContext = dict[str, Any]
 
 from server import repo_profile as _rp  # noqa: E402
 from server import repo_roots_state as _rrs  # noqa: E402

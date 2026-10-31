@@ -414,9 +414,8 @@ src/
 
 server/
 ├── bridge.py            HTTP bridge (entry point: python -m server.bridge)
-├── http_routes.py       Fachada compatible; handlers en routes/
 ├── websocket_handler.py WebSocket bidireccional
-├── mcp_server.py        MCP stdio server (42 tools)
+├── mcp_server.py        MCP stdio server
 ├── agent_runner.py      Ejecuta agentes (Hermes, Claude, Codex, OpenRouter…)
 ├── process_scanner.py   Detecta procesos → spawns automáticos
 ├── task_orchestrator.py Cola de tareas con prioridad

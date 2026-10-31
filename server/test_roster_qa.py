@@ -20,13 +20,12 @@ import pytest
 # necesitar el servidor HTTP vivo ni token de auth (verificamos la lógica
 # de los handlers, no la capa de transporte con auth-gate — eso ya lo
 # verificó @backend con curl tokenless).
+from server.routes import RouteContext
 from server.routes.core import (
     get_harness_profiles,
     get_roster,
     get_roster_asset,
 )
-
-RouteContext = dict[str, Any]
 
 _ROSTER_NAMES = ["shadow-davi", "lexo-alpha", "davi"]
 

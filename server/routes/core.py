@@ -7,11 +7,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from server.routes import RouteContext
 from server.routes import _error
 from server.routes import health as _health_routes
 from server.routes import profile_registry as _profile_routes
-
-RouteContext = dict[str, Any]
 
 # Module-level indirection (R05) so tests can stub the diagnostic source.
 _build_identity = None

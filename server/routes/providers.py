@@ -10,7 +10,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-RouteContext = dict[str, Any]
+from server.routes import RouteContext
 
 # ─── providers-live cache (avoids blocking the HTTP thread for up to 40s) ─────
 _providers_live_cache: dict | None = None

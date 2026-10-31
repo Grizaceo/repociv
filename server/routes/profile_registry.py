@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-RouteContext = dict[str, Any]
+from server.routes import RouteContext
 
 
 def get_profiles(_ctx: "RouteContext") -> tuple[int, Any]:
