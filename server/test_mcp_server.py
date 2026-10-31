@@ -403,3 +403,49 @@ def test_graph_relations_evidence_uses_source_target_ids():
     params = m.call_args[1]["params"]
     assert params["sourceId"] == "repo-a"
     assert params["targetId"] == "repo-b"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# KANBAN
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_kanban_boards_calls_boards_url():
+    payload = {"boards": [{"slug": "default", "counts": {"todo": 2}}]}
+    with _mock_get(payload) as m:
+        result = _mcp.kanban_boards()
+    assert m.call_args[0][0].endswith("/api/kanban/boards")
+    assert result == payload
+
+
+def test_kanban_board_default_omits_slug_param():
+    payload = {"slug": "default", "columns": {"todo": []}, "available": True}
+    with _mock_get(payload) as m:
+        result = _mcp.kanban_board()
+    assert m.call_args[0][0].endswith("/api/kanban")
+    params = m.call_args[1].get("params")
+    assert params is None or not params.get("board")
+    assert result == payload
+
+
+def test_kanban_board_passes_slug_param():
+    with _mock_get({"slug": "repociv", "columns": {}}) as m:
+        _mcp.kanban_board(slug="repociv")
+    assert m.call_args[1]["params"]["board"] == "repociv"
+
+
+def test_kanban_board_create_body_and_token():
+    resp = {"board": {"slug": "repociv"}, "project_path": "/tmp/x"}
+    with _token_env(), _mock_post(resp, status=201) as m:
+        result = _mcp.kanban_board_create("repociv", "RepoCiv", "/tmp/x")
+    assert "/api/kanban/boards" in m.call_args[0][0]
+    headers = m.call_args[1]["headers"]
+    assert "X-RepoCiv-Token" in headers
+    body = json.loads(m.call_args[1]["content"])
+    assert body == {"slug": "repociv", "name": "RepoCiv", "project_path": "/tmp/x"}
+    assert result == resp
+
+
+def test_kanban_board_create_no_token_raises():
+    with _no_token():
+        with pytest.raises(ValueError, match="REPOCIV_TOKEN"):
+            _mcp.kanban_board_create("repociv", "RepoCiv", "/tmp/x")
