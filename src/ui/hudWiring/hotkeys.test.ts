@@ -157,7 +157,7 @@ class FakeTextAreaElement {
   value = '';
 }
 
-function installDom(options: { dialog?: boolean } = {}): void {
+function installDom(options: { dialog?: boolean; localView?: boolean } = {}): void {
   keydown = null;
   vi.stubGlobal('HTMLInputElement', FakeInputElement);
   vi.stubGlobal('HTMLTextAreaElement', FakeTextAreaElement);
@@ -169,7 +169,9 @@ function installDom(options: { dialog?: boolean } = {}): void {
       options.dialog && selector === 'dialog[open]' ? {} : null,
     ),
     getElementById: vi.fn(() => null),
-    body: { classList: { contains: vi.fn(() => false) } },
+    body: {
+      classList: { contains: vi.fn((cls: string) => cls === 'local-view' && !!options.localView) },
+    },
   });
 }
 
@@ -424,6 +426,78 @@ describe('wireHotkeys — undo and redo shortcuts', () => {
     m.isCommandPaletteOpen.mockReturnValue(true);
     pressKey({ key: 'z', ctrlKey: true });
     expect(renderer.undoLastMapEdit).not.toHaveBeenCalled();
+  });
+});
+
+describe('wireHotkeys — wizard chords: un chord por harness', () => {
+  it('Ctrl+G no abre wizard ni toca el grid', () => {
+    installDom();
+    wire();
+    pressKey({ key: 'g', ctrlKey: true });
+    expect(m.openNewAgentSession).not.toHaveBeenCalled();
+    expect(renderer.toggleGrid).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+E y Ctrl+O no abren wizards', () => {
+    installDom();
+    wire();
+    pressKey({ key: 'e', ctrlKey: true });
+    pressKey({ key: 'o', ctrlKey: true });
+    expect(m.openNewAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+Q, Ctrl+C, Ctrl+Shift+W, Ctrl+X y R suelta siguen abriendo su wizard', () => {
+    installDom();
+    wire();
+    vi.stubGlobal('getSelection', () => ({ toString: () => '' }));
+    pressKey({ key: 'q', ctrlKey: true });
+    pressKey({ key: 'c', ctrlKey: true });
+    pressKey({ key: 'w', ctrlKey: true, shiftKey: true });
+    pressKey({ key: 'x', ctrlKey: true });
+    pressKey({ key: 'r' });
+    expect(m.openNewAgentSession).toHaveBeenCalledTimes(5);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('wireHotkeys — Ctrl reservado para el navegador', () => {
+  it('Ctrl+3 no selecciona slot de sesión', () => {
+    installDom();
+    wire();
+    m.visibleSessionDock.mockReturnValue([
+      { kind: 'own', key: 'u1' },
+      { kind: 'own', key: 'u2' },
+      { kind: 'own', key: 'u3' },
+    ] as never);
+    pressKey({ key: '3', ctrlKey: true });
+    expect(m.selectHero).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+M no entra en move mode', () => {
+    installDom();
+    wire();
+    pressKey({ key: 'm', ctrlKey: true });
+    expect(renderer.setActionMode).not.toHaveBeenCalled();
+  });
+});
+
+describe('wireHotkeys — vista local es dueña de T y P', () => {
+  it('T y P no disparan sus paneles en vista local', () => {
+    installDom({ localView: true });
+    wire();
+    pressKey({ key: 't' });
+    pressKey({ key: 'p' });
+    expect(m.terminalToggle).not.toHaveBeenCalled();
+    expect(m.togglePriorityPanel).not.toHaveBeenCalled();
+  });
+
+  it('T y P sí disparan sus paneles fuera de vista local', () => {
+    installDom();
+    wire();
+    pressKey({ key: 't' });
+    pressKey({ key: 'p' });
+    expect(m.terminalToggle).toHaveBeenCalledOnce();
+    expect(m.togglePriorityPanel).toHaveBeenCalledOnce();
   });
 });
 

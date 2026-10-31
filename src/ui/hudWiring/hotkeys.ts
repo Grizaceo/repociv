@@ -205,24 +205,21 @@ export function wireHotkeys(
     const quickHarness: Record<string, RepoCivProfile['harness']> = {
       q: 'hermes',
       w: 'openclaw',
-      e: 'claude',
-      o: 'openclaw',
       c: 'claude',
       x: 'codex',
       r: 'cursor',
-      g: 'hermes',
     };
     const quickKey = e.key.toLowerCase();
-    // Bare Q/E rotate the WebGL macro camera (renderer.ts). Only Ctrl+Q /
-    // Ctrl+E (and the rest of the ctrl-harness map) open session wizards.
-    // Bare R stays the Cursor wizard.
+    // Un chord por harness: Ctrl+Q hermes (o el perfil elegido), Ctrl+C claude,
+    // Ctrl+Shift+W openclaw, Ctrl+X codex, R suelta cursor. Ctrl+G/E/O se
+    // quitaron: duplicaban a los anteriores y el navegador los captura.
     if (
       (e.ctrlKey && !e.shiftKey && quickKey !== 'w' && quickHarness[quickKey]) ||
       (e.ctrlKey && e.shiftKey && quickKey === 'w') ||
       (!e.ctrlKey && !e.altKey && !e.metaKey && quickKey === 'r')
     ) {
       // Ctrl+C must never hijack a real text selection: copy wins over the
-      // Claude wizard. Ctrl+E still spawns Claude either way.
+      // Claude wizard.
       if (quickKey === 'c' && e.ctrlKey && globalThis.getSelection?.()?.toString()) {
         return;
       }
@@ -233,6 +230,30 @@ export function wireHotkeys(
         profileName: selectedProfile?.name,
         harness: selectedProfile ? undefined : quickHarness[quickKey],
       });
+      return;
+    }
+
+    // Ctrl/Alt/Cmd que no es wizard ni S/A: el navegador reserva la mayoría
+    // (Ctrl+1-9 cambia de tab, Ctrl+O/T/W/R, Alt+letra abre menús) y el resto
+    // no significa nada en el mapa. Dejarlos caer a los handlers de letra
+    // suelta era doble disparo real: Ctrl+3 elegía slot de sesión mientras el
+    // navegador cambiaba de tab, Ctrl+M entraba en move mode, Ctrl+G tocaba
+    // el grid… (Ctrl+Z/Y del map editor ya se manejaron arriba.)
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (!e.shiftKey && !e.altKey) {
+        // Ctrl+S: sleep unit (bare S is reserved for camera pan down)
+        if (shortcut === 's') {
+          e.preventDefault();
+          trackHotkey('Ctrl+S:sleep-unit');
+          renderer.sleepSelectedUnit();
+        } else if (shortcut === 'a') {
+          // Ctrl+A: approvals panel (bare A is reserved for camera pan left)
+          e.preventDefault();
+          trackHotkey('Ctrl+A:approvals');
+          if (!isApprovalPanelOpen()) trackPanelOpen('approvals');
+          toggleApprovalPanel();
+        }
+      }
       return;
     }
 
@@ -309,13 +330,6 @@ export function wireHotkeys(
         trackHotkey('M:move-mode');
         renderer.setActionMode('move');
         break;
-      case 's':
-        // Ctrl+S: sleep unit (bare S is reserved for camera pan down)
-        if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) break;
-        e.preventDefault();
-        trackHotkey('Ctrl+S:sleep-unit');
-        renderer.sleepSelectedUnit();
-        break;
       case 'b':
         trackHotkey('B:build-mode');
         renderer.setActionMode('build');
@@ -337,20 +351,16 @@ export function wireHotkeys(
         trackHotkey('V:fog');
         renderer.toggleFog();
         break;
-      case 'a':
-        // Ctrl+A: approvals panel (bare A is reserved for camera pan left)
-        if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) break;
-        e.preventDefault();
-        trackHotkey('Ctrl+A:approvals');
-        if (!isApprovalPanelOpen()) trackPanelOpen('approvals');
-        toggleApprovalPanel();
-        break;
       case 't':
+        // La vista local es dueña de T (overlay de temperatura, localRenderer).
+        if (document.body.classList.contains('local-view')) break;
         trackHotkey('T:terminal');
         if (!terminalPanel.isVisible()) trackPanelOpen('terminal');
         void terminalPanel.toggle();
         break;
       case 'p':
+        // La vista local es dueña de P (overlay de energía, localRenderer).
+        if (document.body.classList.contains('local-view')) break;
         trackHotkey('P:priority');
         if (!isPriorityPanelOpen()) trackPanelOpen('priority');
         togglePriorityPanel(state.getMissionQueue(), (missionId) => {
