@@ -69,7 +69,7 @@ export interface Tile {
 interface TileResources {
   gold: number; // commits / lines added
   science: number; // test coverage / validations
-  production: number; // features / PRs
+  production: number; // tokens consumidos por la ciudad (kTokens)
 }
 
 // ─── Nation (map-edit layer) ────────────────────────────────────────────────

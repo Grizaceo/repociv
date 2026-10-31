@@ -561,6 +561,64 @@ describe('generateWorld', () => {
     expect(world.cities.some((city) => city.id === 'repo-shared')).toBe(false);
   });
 
+  it('derives city production from backend tokens (kTokens)', async () => {
+    const scanned = [
+      {
+        name: 'repo-tokens',
+        path: '/workspace/repo-tokens',
+        population: 20,
+        extensions: { ts: 10 },
+        gold: 0,
+        tokens: 45_000,
+        lastCommitDays: 1,
+        isLegacy: false,
+        hasGit: true,
+      },
+      {
+        name: 'repo-idle',
+        path: '/workspace/repo-idle',
+        population: 12,
+        extensions: { py: 6 },
+        gold: 0,
+        lastCommitDays: 2,
+        isLegacy: false,
+        hasGit: true,
+      },
+    ];
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input === '/api/repos' || input === '/api/repos/selected') {
+        return { ok: true, json: async () => scanned };
+      }
+      if (input === '/api/repo-selections') {
+        return {
+          ok: true,
+          json: async () => ({
+            activeRoot: '/workspace',
+            roots: [],
+            selectedRepoIds: [],
+            selectedRepoPaths: [],
+            hasSelections: false,
+          }),
+        };
+      }
+      if (
+        input.startsWith('/api/files/') ||
+        input.startsWith('/api/skill-health/') ||
+        input.startsWith('/api/session-tint/')
+      ) {
+        return { ok: false, json: async () => ({}) };
+      }
+      throw new Error(`unexpected fetch ${input}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const world = await generateWorld();
+
+    const tileFor = (id: string) => [...world.tiles.values()].find((t) => t.city?.id === id);
+    expect(tileFor('repo-tokens')?.resources.production).toBe(45);
+    expect(tileFor('repo-idle')?.resources.production).toBe(0);
+  });
+
   it('matches backend-selected absolute repo paths against encoded repo ids', async () => {
     window.localStorage.setItem(
       'repociv:selected-repos:v1',

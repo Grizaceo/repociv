@@ -316,6 +316,8 @@ export interface ScannedRepo {
   population: number;
   extensions: Record<string, number>;
   gold: number;
+  /** Lifetime tokens attributed to this repo by the server ledger. */
+  tokens?: number;
   lastCommitDays: number;
   isLegacy: boolean;
   hasGit: boolean;
@@ -1755,7 +1757,9 @@ export async function generateWorld(): Promise<World> {
         ? ('ocean' as Terrain)
         : inferTerrain(r.extensions),
     science: Math.min(99, Math.floor(r.gold / 10)),
-    production: Math.min(99, Math.floor(r.gold / 50)),
+    // Producción ≈ uso de tokens del ledger, en kTokens (cap 99). Oro/ciencia
+    // siguen fuera de scope: science queda derivada del gold=0 del scan.
+    production: Math.min(99, Math.floor((r.tokens ?? 0) / 1000)),
     // Keep the coord the manual loop resolved: an old entry keyed by the
     // absolute path is not in manualRepoMap (keyed by the stable id).
     manualCoord: r.manualCoord ?? manualRepoMap.get(r.path),
