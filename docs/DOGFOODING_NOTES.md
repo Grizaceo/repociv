@@ -5,6 +5,32 @@
 
 ---
 
+## 2026-11-01 — superficie a ejercer (setup de sesión)
+
+> Preparación de la sesión (hecha por Devin, no es una entrada de uso):
+> se mergeó `refactor/lean-shim` (6 commits) y `feat/mcp-kanban` (1 commit) a
+> `feat/herdr-live-cli`; `scripts/check.sh` quedó verde y el e2e en 100/104
+> (2 skips opt-in; el único fallo real era un spec desactualizado — el toggle
+> de render vive en `F2`, no en `3`). El servicio `repociv.service` fue
+> reiniciado y sirve este código. Pendiente de **tu** mirada:
+>
+> - [ ] **Click derecho mueve** unidad/ciudad en el mapa (`1be4bb2`).
+> - [ ] **'Enviar misión' despacha de verdad** desde el menú contextual.
+> - [ ] **Bioma por actividad**: el lenguaje/bioma de una ciudad cambia con
+>   `lastCommitDays` (`c98dba7`) — ¿se nota y se entiende?
+> - [ ] **kTokens por ciudad** en el HUD: producción desde el ledger (`2bdd569`).
+> - [ ] **Hotkeys**: dígitos `1-9` ahora seleccionan slots del dock de sesiones;
+>   el toggle 2D↔3D es `F2`. `Ctrl+C` nunca pisa un copy con selección.
+> - [ ] **Editor de mapa `K` + pestaña Naciones** (de la pila unreleased).
+> - [ ] **Ciudadela texture-v004**: mirada humana pendiente — revisar las 2
+>   ventanas izquierdas tapadas en la vista 3D.
+> - [ ] **MCP kanban** (`be22333`): tools `kanban_boards`/`kanban_board`/
+>   `kanban_board_create` disponibles para Claude/Codex/Cursor por stdio.
+>
+> Anota abajo lo que encuentres.
+
+---
+
 ## 2026-09-13
 
 - Flujo probado: pasada de dogfooding/QA (Fase 4 del audit) sobre la app viva
