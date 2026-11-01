@@ -8,6 +8,10 @@ import {
   type ScannedRepo,
 } from '../../map.ts';
 import { decodeRepoCityId, findCityByRef } from '../../externalAgents.ts';
+import { sendCommand } from '../../commandBus.ts';
+import { draftCommand } from '../../commandSchema.ts';
+import { buildExecuteAgentPayload } from './executeAgentPayload.ts';
+import { getSelectedConfig } from '../chat/modelSelector.ts';
 import { findCityByWonderSelection, findNearbyCities } from '../../wonders/cityLookup.ts';
 import { logEvent } from '../hud.ts';
 import { showNotification } from '../notificationBanner.ts';
@@ -27,17 +31,33 @@ export function wireCityEvents({
   enterLocalViewForCity,
   getFirstUserUnit,
 }: CityEventsDeps): void {
-  function _primeMissionComposerForCity(city: City): void {
-    const unit = getFirstUserUnit(state);
-    if (!unit) return;
+  // "Enviar misión a esta ciudad" dispatches execute_agent to that city —
+  // the click IS the approval (execute_agent is a user-gated low-risk
+  // command). The composer text becomes the mission when present; otherwise
+  // a default one. Selecting the unit gives the dispatch visible feedback.
+  function _dispatchMissionToCity(city: City): void {
+    const unit = state.selectedUnit ?? getFirstUserUnit(state);
+    if (!unit) {
+      logEvent('⚠ Sin unidad para enviar misión', 'warn');
+      return;
+    }
     state.selectUnit(unit);
     renderer.selectUnit(unit);
     showUnitPanel(unit, state);
     const missionInput = document.getElementById('mission-input') as HTMLInputElement | null;
-    if (missionInput) {
-      missionInput.placeholder = `Misión para ${city.name} (${city.id})`;
-      missionInput.focus();
-    }
+    const typed = missionInput?.value.trim() ?? '';
+    const mission = typed || `Misión en ${city.name}`;
+    if (missionInput && typed) missionInput.value = '';
+    const { harness, provider, model, profile } = getSelectedConfig();
+    const draft = draftCommand(
+      'execute_agent',
+      city.id,
+      buildExecuteAgentPayload(city, unit.id, mission, harness, model, provider, unit.type, profile),
+    );
+    void sendCommand(draft).then((res) => {
+      if (res.ok) logEvent(`▶ Misión enviada: ${unit.id} → ${city.name}`, 'info');
+      else logEvent(`❌ Misión rechazada: ${res.reason ?? res.status}`, 'warn');
+    });
   }
 
   function _focusCityRequest(detail: {
@@ -146,8 +166,7 @@ export function wireCityEvents({
     if (!state.selectedUnit) renderer.centerOn(city.coord);
 
     renderer.onCitySelect?.(city.id);
-    _primeMissionComposerForCity(city);
-    logEvent(`🧪 Mission composer preparado para ${city.name}`, 'info');
+    _dispatchMissionToCity(city);
   });
 
   // Add the repo an off-map agent works on to the map: persist the selection

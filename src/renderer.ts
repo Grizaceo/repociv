@@ -940,9 +940,15 @@ export class Renderer {
           return;
         }
       }
-      // Priority 3: empty hex → clear selection.
+      // Priority 3: empty hex → Civ-style move order for the selected unit
+      // (relocation, not a mission leg — walkUnitTo preserves its state on
+      // arrival). With nothing selected, right-click only closes overlays.
       hideDirectivePreview();
       hideContextMenu();
+      if (!this._mapEditorMode && !this._placingMode && this.selectedUnit) {
+        this.state.walkUnitTo(this.selectedUnit.id, coord);
+        return;
+      }
       this.selectedUnit = null;
     });
 

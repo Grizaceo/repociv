@@ -144,17 +144,18 @@ def test_get_harness_by_id_absent_ctx_key_returns_404():
     assert status == 404
 
 
-def test_get_harness_by_id_reexported_in_http_routes():
-    # The bridge calls ``_routes.get_harness_by_id`` (the http_routes shim),
-    # NOT routes.core directly (bridge.py:684). The other tests import from
-    # routes.core, so they would still pass if the re-export were dropped —
-    # but the bridge would 500 again. Pin the bridge's actual call path.
-    import http_routes as _routes
+def test_get_harness_by_id_is_bridge_dispatch_target():
+    # bridge.py imports get_harness_by_id straight from routes.core for its
+    # /harnesses/{id} dispatch. The other tests import from routes.core, so
+    # they would still pass if the bridge bound a different object — pin the
+    # bridge's actual call path.
+    from server import bridge
+    from server.routes.core import get_harness_by_id as core_handler
 
-    assert callable(_routes.get_harness_by_id)
-    status, body = _routes.get_harness_by_id({"harness_id": "hermes-local"})
+    assert bridge.get_harness_by_id is core_handler
+    status, body = get_harness_by_id({"harness_id": "hermes-local"})
     assert status == 200
     assert body["id"] == "hermes-local"
-    status, body = _routes.get_harness_by_id({"harness_id": "nope"})
+    status, body = get_harness_by_id({"harness_id": "nope"})
     assert status == 404
     assert set(body.keys()) == {"error", "cause", "hint"}

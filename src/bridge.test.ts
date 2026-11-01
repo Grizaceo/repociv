@@ -657,6 +657,7 @@ describe('BridgeEvents handleBridgeEvent', () => {
       unit: 'WORKER',
       questName: 'Analyze repo',
     });
+    // El 4º arg es cityId (añadido en e2002f5); aquí la unidad no existe → undefined.
     expect(state.startMission).toHaveBeenCalledWith('ms-10', 'WORKER', 'Analyze repo', undefined);
     bridge.stop();
   });

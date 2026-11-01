@@ -555,7 +555,23 @@ def _dispatch_command(cmd: Command) -> None:
 
 
 # ─── HTTP Handler ─────────────────────────────────────────────────────────────
-from . import http_routes as _routes  # noqa: E402
+from .routes.core import (  # noqa: E402
+    get_harness_by_id, get_harness_profiles, get_mission_tree,
+    get_profile_harness_options, get_profile_identity, get_roster,
+    get_roster_asset, post_profile_identity,
+)
+from .routes.external_agents import (  # noqa: E402
+    get_external_agent_chat, get_external_agent_resume, get_herdr_launch,
+    post_external_agent_chat, post_external_agent_reply, post_own_session_close,
+)
+from .routes.foreign import get_repo_file_tree, get_report_by_id  # noqa: E402
+from .routes.graph import get_wonder_by_id, get_wonder_health  # noqa: E402
+from .routes.graph_relations import get_graph_relations_evidence  # noqa: E402
+from .routes.tasks import get_task_by_key  # noqa: E402
+from .routes.wonder_ops import (  # noqa: E402
+    get_wonder_launch_status, post_wonder_disconnect, post_wonder_launch,
+    post_wonder_stop,
+)
 from .routes import registry as _registry  # noqa: E402
 
 
@@ -704,20 +720,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
         # ── Prefix-match GET routes ────────────────────────────────────────────
         if path.startswith("/api/herdr/launches/"):
             ctx["command_id"] = path[len("/api/herdr/launches/"):]
-            status, body = _routes.get_herdr_launch(ctx)
+            status, body = get_herdr_launch(ctx)
             self._respond(status, body)
             return
 
         if path.startswith("/harnesses/"):
             ctx["harness_id"] = path.split("/", 2)[2]
-            status, body = _routes.get_harness_by_id(ctx)
+            status, body = get_harness_by_id(ctx)
             self._respond(status, body)
             return
 
         # ── External agent chat / resume (Suvadu, on demand) ───────────────────
         for suffix, handler in (
-            ("/chat", _routes.get_external_agent_chat),
-            ("/resume", _routes.get_external_agent_resume),
+            ("/chat", get_external_agent_chat),
+            ("/resume", get_external_agent_resume),
         ):
             if path.startswith("/api/external-agents/") and path.endswith(suffix):
                 session_id = unquote(path[len("/api/external-agents/") : -len(suffix)])
@@ -735,15 +751,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
             rest = path[len(prefix) :]
             parts = rest.split("/")
             if len(parts) >= 2 and parts[1] == "health":
-                status, body = _routes.get_wonder_health({"wonder_id": parts[0]})
+                status, body = get_wonder_health({"wonder_id": parts[0]})
                 self._respond(status, body)
                 return
             if len(parts) >= 2 and parts[1] == "launch-status":
-                status, body = _routes.get_wonder_launch_status({"wonder_id": parts[0]})
+                status, body = get_wonder_launch_status({"wonder_id": parts[0]})
                 self._respond(status, body)
                 return
             if parts[0]:
-                status, body = _routes.get_wonder_by_id({"wonder_id": parts[0]})
+                status, body = get_wonder_by_id({"wonder_id": parts[0]})
                 self._respond(status, body)
                 return
 
@@ -756,7 +772,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             else:
                 self._err_json(404, "invalid task path")
                 return
-            status, body = _routes.get_task_by_key(ctx)
+            status, body = get_task_by_key(ctx)
             self._respond(status, body)
             return
 
@@ -765,7 +781,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             mission_id = path[len("/missions/") : path.rfind("/tree")]
             if mission_id:
                 ctx["mission_id"] = mission_id
-                status, body = _routes.get_mission_tree(ctx)
+                status, body = get_mission_tree(ctx)
                 self._respond(status, body)
                 return
 
@@ -774,13 +790,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             parts = path.split("/")
             if len(parts) >= 5:
                 report_id = parts[4]
-                status, body = _routes.get_report_by_id({"report_id": report_id})
+                status, body = get_report_by_id({"report_id": report_id})
                 self._respond(status, body)
                 return
 
         # ── Graph relations evidence / refresh ──────────────────────────────────
         if path == "/api/graph-relations/evidence":
-            status, body = _routes.get_graph_relations_evidence(ctx)
+            status, body = get_graph_relations_evidence(ctx)
             self._respond(status, body)
             return
         if path.startswith("/api/graph-relations/"):
@@ -788,24 +804,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if len(parts) >= 5 and parts[4] == "evidence":
                 ctx["from_id"] = parts[5] if len(parts) > 5 else ""
                 ctx["to_id"] = params.get("toId", "")
-                status, body = _routes.get_graph_relations_evidence(ctx)
+                status, body = get_graph_relations_evidence(ctx)
                 self._respond(status, body)
                 return
 
         # ── Profile identity / harness-options ──────────────────────────────────
         if path == "/api/harness-profiles":
-            status, body = _routes.get_harness_profiles(ctx)
+            status, body = get_harness_profiles(ctx)
             self._respond(status, body)
             return
         # ── Bot Mode roster (read-only; ➕ Bot spawner + grid avatars) ──
         if path == "/api/roster":
-            status, body = _routes.get_roster(ctx)
+            status, body = get_roster(ctx)
             self._respond(status, body)
             return
         if path.startswith("/api/roster/asset/"):
             asset = path[len("/api/roster/asset/"):]
             ctx["asset"] = asset
-            status, payload = _routes.get_roster_asset(ctx)
+            status, payload = get_roster_asset(ctx)
             if status == 200 and isinstance(payload, (bytes, bytearray)):
                 self.send_response(200)
                 ctype = "image/png"
@@ -823,12 +839,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
             parts = path.split("/")  # ['', 'api', 'profiles', '<name>', '<sub>']
             if len(parts) >= 5 and parts[4] == "identity":
                 ctx["params"] = {"name": parts[3]}
-                status, body = _routes.get_profile_identity(ctx)
+                status, body = get_profile_identity(ctx)
                 self._respond(status, body)
                 return
             if len(parts) >= 5 and parts[4] == "harness-options":
                 ctx["params"] = {"name": parts[3]}
-                status, body = _routes.get_profile_harness_options(ctx)
+                status, body = get_profile_harness_options(ctx)
                 self._respond(status, body)
                 return
 
@@ -838,7 +854,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if repo_id:
                 ctx["path"] = self.path  # full path for extraction
                 ctx["repo_path"] = ""  # will be resolved from repo_id
-                status, body = _routes.get_repo_file_tree(ctx)
+                status, body = get_repo_file_tree(ctx)
                 self._respond(status, body)
                 return
 
@@ -911,7 +927,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             parts = path.split("/")  # ['', 'api', 'profiles', '<name>', 'identity']
             if len(parts) >= 5:
                 pctx = {"params": {"name": parts[3]}}
-                status, resp = _routes.post_profile_identity(body, pctx)
+                status, resp = post_profile_identity(body, pctx)
                 self._respond(status, resp)
                 return
 
@@ -921,22 +937,22 @@ class BridgeHandler(BaseHTTPRequestHandler):
             rest = path[len(prefix) :]
             parts = rest.split("/")
             if len(parts) >= 2 and parts[1] == "launch":
-                status, resp = _routes.post_wonder_launch(body, {"wonder_id": parts[0]})
+                status, resp = post_wonder_launch(body, {"wonder_id": parts[0]})
                 self._respond(status, resp)
                 return
             if len(parts) >= 2 and parts[1] == "stop":
-                status, resp = _routes.post_wonder_stop(body, {"wonder_id": parts[0]})
+                status, resp = post_wonder_stop(body, {"wonder_id": parts[0]})
                 self._respond(status, resp)
                 return
             if len(parts) >= 2 and parts[1] == "disconnect":
-                status, resp = _routes.post_wonder_disconnect(body, {"wonder_id": parts[0]})
+                status, resp = post_wonder_disconnect(body, {"wonder_id": parts[0]})
                 self._respond(status, resp)
                 return
 
         # ── Own session close (explicit retire of an own-session unit) ────────
         if path.startswith("/api/own-sessions/") and path.endswith("/close"):
             unit_id = unquote(path[len("/api/own-sessions/") : -len("/close")])
-            status, resp = _routes.post_own_session_close(body, {"params": {"unit": unit_id}})
+            status, resp = post_own_session_close(body, {"params": {"unit": unit_id}})
             self._respond(status, resp)
             return
 
@@ -946,7 +962,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if not _EXTERNAL_SESSION_RE.match(session_id):
                 self._err_json(400, "invalid session id")
                 return
-            status, resp = _routes.post_external_agent_chat(body, {"session_id": session_id})
+            status, resp = post_external_agent_chat(body, {"session_id": session_id})
             self._respond(status, resp)
             return
 
@@ -956,7 +972,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if not _EXTERNAL_SESSION_RE.match(session_id):
                 self._err_json(400, "invalid session id")
                 return
-            status, resp = _routes.post_external_agent_reply(body, {"session_id": session_id})
+            status, resp = post_external_agent_reply(body, {"session_id": session_id})
             self._respond(status, resp)
             return
 

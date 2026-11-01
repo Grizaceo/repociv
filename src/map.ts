@@ -227,6 +227,25 @@ function inferTerrain(extensions: Record<string, number>): Terrain {
   return best;
 }
 
+// Actividad modula el bioma del lenguaje: ≤30 días vivo = bioma base,
+// 31–180 = un paso más frío, >180 = helado. -1 (sin git) no modula.
+const COLDER_STEP: Record<Terrain, Terrain> = {
+  forest: 'plains',
+  plains: 'hills',
+  mountain: 'hills',
+  hills: 'ice',
+  desert: 'ice',
+  ocean: 'ocean',
+  ice: 'ice',
+  sacred: 'sacred',
+};
+
+export function terrainWithActivity(base: Terrain, lastCommitDays: number): Terrain {
+  if (lastCommitDays > 180) return 'ice';
+  if (lastCommitDays > 30) return COLDER_STEP[base];
+  return base;
+}
+
 // ─── Terrain colors (Canvas fill + iso side faces) ───────────────────────────
 export const TERRAIN_COLOR: Record<
   Terrain,
@@ -316,6 +335,8 @@ export interface ScannedRepo {
   population: number;
   extensions: Record<string, number>;
   gold: number;
+  /** Lifetime tokens attributed to this repo by the server ledger. */
+  tokens?: number;
   lastCommitDays: number;
   isLegacy: boolean;
   hasGit: boolean;
@@ -834,7 +855,12 @@ export function addCityToWorld(
   // Add city tile to world.tiles
   world.tiles.set(tileKey(coord), {
     coord,
-    terrain: repo.terrain ?? 'plains',
+    // Sin terreno explícito: lenguaje+actividad si hay extensiones reales;
+    // plains cuando el repo no trae datos (contrato histórico del editor).
+    terrain: repo.terrain
+      ?? (Object.keys(repo.extensions).length > 0
+        ? terrainWithActivity(inferTerrain(repo.extensions), repo.lastCommitDays)
+        : 'plains'),
     city,
     resources: { gold: repo.gold, science: repo.science ?? 0, production: repo.production ?? 0 },
     inFog: false,
@@ -1751,9 +1777,11 @@ export async function generateWorld(): Promise<World> {
       ? ('ice' as Terrain)
       : r.population === 0
         ? ('ocean' as Terrain)
-        : inferTerrain(r.extensions),
+        : terrainWithActivity(inferTerrain(r.extensions), r.lastCommitDays),
     science: Math.min(99, Math.floor(r.gold / 10)),
-    production: Math.min(99, Math.floor(r.gold / 50)),
+    // Producción ≈ uso de tokens del ledger, en kTokens (cap 99). Oro/ciencia
+    // siguen fuera de scope: science queda derivada del gold=0 del scan.
+    production: Math.min(99, Math.floor((r.tokens ?? 0) / 1000)),
     // Keep the coord the manual loop resolved: an old entry keyed by the
     // absolute path is not in manualRepoMap (keyed by the stable id).
     manualCoord: r.manualCoord ?? manualRepoMap.get(r.path),

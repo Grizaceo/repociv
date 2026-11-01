@@ -249,8 +249,8 @@ def test_post_graph_relations_refresh_returns_429_after_burst(monkeypatch):
     fresh = EndpointRateLimiter(capacities={"post_graph_relations_refresh": 5})
     monkeypatch.setattr(bridge, "_endpoint_rate_limiter", fresh)
 
-    import http_routes
-    monkeypatch.setattr(http_routes, "_cga", type(
+    from server.routes import graph_relations as graph_rel_routes
+    monkeypatch.setattr(graph_rel_routes, "_cga", type(
         "M", (), {"build_repo_index_from_cities": staticmethod(lambda cities: {"ok": True})}
     )())
 
@@ -258,10 +258,10 @@ def test_post_graph_relations_refresh_returns_429_after_burst(monkeypatch):
 
     # 5 calls succeed
     for _ in range(5):
-        status, _ = http_routes.post_graph_relations_refresh(body, {})
+        status, _ = graph_rel_routes.post_graph_relations_refresh(body, {})
         assert status == 200, f"expected 200 within burst, got {status}"
     # 6th fails
-    status, body_out = http_routes.post_graph_relations_refresh(body, {})
+    status, body_out = graph_rel_routes.post_graph_relations_refresh(body, {})
     assert status == 429
     assert body_out["error"] == "rate_limit"
     assert body_out["endpoint"] == "post_graph_relations_refresh"
@@ -277,18 +277,18 @@ def test_post_graph_relations_refresh_400_does_not_consume_token(monkeypatch):
     fresh = EndpointRateLimiter(capacities={"post_graph_relations_refresh": 5})
     monkeypatch.setattr(bridge, "_endpoint_rate_limiter", fresh)
 
-    import http_routes
+    from server.routes import graph_relations as graph_rel_routes
 
     # 10 bad requests (more than the burst of 5) — all should return 400
     for _ in range(10):
-        status, _ = http_routes.post_graph_relations_refresh({}, {})
+        status, _ = graph_rel_routes.post_graph_relations_refresh({}, {})
         assert status == 400
 
     # Budget is still full — a valid call now succeeds
-    monkeypatch.setattr(http_routes, "_cga", type(
+    monkeypatch.setattr(graph_rel_routes, "_cga", type(
         "M", (), {"build_repo_index_from_cities": staticmethod(lambda cities: {"ok": True})}
     )())
-    status, _ = http_routes.post_graph_relations_refresh(
+    status, _ = graph_rel_routes.post_graph_relations_refresh(
         {"cities": [{"id": "r1"}]}, {}
     )
     assert status == 200

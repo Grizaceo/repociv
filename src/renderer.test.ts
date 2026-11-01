@@ -292,6 +292,7 @@ function makeFakeState() {
     getAllUnits: vi.fn(() => []),
     selectUnit: vi.fn(),
     moveUnit: vi.fn(() => true),
+    walkUnitTo: vi.fn(() => true),
     startBuilding: vi.fn(),
     enterMacroView: vi.fn(),
     notifyUpdate: vi.fn(),
@@ -668,5 +669,64 @@ describe('Renderer WebGL camera orbit', () => {
     expect(down.defaultPrevented).toBe(true);
     expect(r.gestureMode).toBe('camera_pan');
     expect(r.cam.yaw ?? 0).toBe(0);
+  });
+});
+
+// ─── Right-click on empty hex: Civ-style move order ──────────────────────────
+// Regression: right-click on an empty hex just cleared the selection
+// (renderer.selectedUnit = null) instead of issuing a move order like
+// Civilization does. With a unit selected it must walkUnitTo the hex;
+// with nothing selected it keeps its old overlay-closing behavior.
+describe('Renderer right-click on empty hex — move order', () => {
+  it('walks the selected unit to the clicked hex and keeps it selected', () => {
+    const { canvas, fire } = makeFakeCanvas();
+    const state = makeFakeState();
+    const renderer = new Renderer(canvas, state as never);
+
+    const target = { q: 4, r: 2 };
+    (renderer as unknown as { pickAxial: unknown }).pickAxial = vi.fn(() => target);
+    (renderer as unknown as { unitAtPoint: unknown }).unitAtPoint = vi.fn(() => null);
+
+    const unit = { id: 'MAIN', coord: { q: 0, r: 0 }, state: 'idle' };
+    renderer.selectUnit(unit as never);
+
+    fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
+
+    expect(state.walkUnitTo).toHaveBeenCalledWith('MAIN', target);
+    expect(
+      (renderer as unknown as { selectedUnit: unknown }).selectedUnit,
+    ).toBe(unit);
+  });
+
+  it('does not move when a unit sits under the cursor (unit menu wins)', () => {
+    const { canvas, fire } = makeFakeCanvas();
+    const state = makeFakeState();
+    const renderer = new Renderer(canvas, state as never);
+    renderer.onContextMenu = vi.fn();
+
+    (renderer as unknown as { pickAxial: unknown }).pickAxial = vi.fn(() => ({ q: 1, r: 1 }));
+    const otherUnit = { id: 'SCOUT-1', coord: { q: 1, r: 1 }, state: 'idle' };
+    (renderer as unknown as { unitAtPoint: unknown }).unitAtPoint = vi.fn(() => otherUnit);
+
+    renderer.selectUnit({ id: 'MAIN', coord: { q: 0, r: 0 }, state: 'idle' } as never);
+    fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
+
+    expect(state.walkUnitTo).not.toHaveBeenCalled();
+    expect(renderer.onContextMenu).toHaveBeenCalled();
+  });
+
+  it('without a selected unit it only closes overlays (no move, no crash)', () => {
+    const { canvas, fire } = makeFakeCanvas();
+    const state = makeFakeState();
+    const renderer = new Renderer(canvas, state as never);
+    renderer.onContextMenu = vi.fn();
+
+    (renderer as unknown as { pickAxial: unknown }).pickAxial = vi.fn(() => ({ q: 9, r: 9 }));
+    (renderer as unknown as { unitAtPoint: unknown }).unitAtPoint = vi.fn(() => null);
+
+    fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
+
+    expect(state.walkUnitTo).not.toHaveBeenCalled();
+    expect((renderer as unknown as { selectedUnit: unknown }).selectedUnit).toBeNull();
   });
 });

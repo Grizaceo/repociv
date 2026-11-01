@@ -724,10 +724,10 @@ def test_resume_of_a_live_session_offers_no_command(repos):
 
 
 def test_resume_route_is_registered(repos):
-    from server import http_routes
+    from server import bridge
     from server.routes.external_agents import get_external_agent_resume
 
-    assert http_routes.get_external_agent_resume is get_external_agent_resume
+    assert bridge.get_external_agent_resume is get_external_agent_resume
     status, body = get_external_agent_resume({"session_id": "claude-nothing"})
     # No tracker running in this process: fail soft, never 500.
     assert status in (404, 503) and "error" in body
@@ -772,10 +772,10 @@ def test_reply_refuses_a_live_session(repos, monkeypatch):
 
 
 def test_reply_route_asks_policy_first(monkeypatch):
-    from server import http_routes
+    from server import bridge
     from server.routes.external_agents import post_external_agent_reply
 
-    assert http_routes.post_external_agent_reply is post_external_agent_reply
+    assert bridge.post_external_agent_reply is post_external_agent_reply
     # Default policy for external_reply mirrors the chat flow: the send is the
     # approval, so it reaches the tracker (absent here → 503, never 500).
     status, body = post_external_agent_reply({"text": "hola"}, {"session_id": "claude-x"})

@@ -445,6 +445,7 @@ def run_agent(unit_id: str, city_id: str, mission: str, agent_type: str = "hero"
         prompt_tokens=tokens_in,
         completion_tokens=tokens_out,
         agent=unit_id,
+        city=city_id,
     )
     # H2: terminal events carry who ran it, with what, since when and the
     # (estimated) token cost, so the ledger stops reading SYSTEM/0 s/0 tokens.
@@ -1383,6 +1384,7 @@ def _run_hermes_streaming(unit_id: str, mission_id: str, mission: str,
                 prompt_tokens=int(usage.get("prompt_tokens", 0)),
                 completion_tokens=int(usage.get("completion_tokens", 0)),
                 agent=unit_id,
+                city=city_id,
             )
         for i in range(0, len(content), 40):
             chunk = content[i:i + 40]

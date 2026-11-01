@@ -175,12 +175,11 @@ def test_delete_bool_error_stays_outside_store_valueerror_catch(env):
     assert env.trace == [("delete", "N")]
 
 
-def test_registry_and_shim_keep_facade_identity_and_public_docs():
-    from server import http_routes
+def test_registry_dispatches_to_core_handlers_and_public_docs():
     from server.routes import registry
 
     for name, table, path in [("get_profiles", registry.GET_EXACT, "/api/profiles"),
                               ("post_profiles", registry.POST_EXACT, "/api/profiles"),
                               ("post_profiles_delete", registry.POST_EXACT, "/api/profiles/delete")]:
-        assert getattr(core, name) is getattr(http_routes, name) is table[path]
+        assert getattr(core, name) is table[path]
         assert getattr(core, name).__doc__
