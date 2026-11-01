@@ -44,6 +44,16 @@ os.environ["REPOCIV_TEST_ROOT"] = str(TEST_ROOT)
 for _var, _sub in _ISOLATED_DIRS.items():
     (TEST_ROOT / _sub).mkdir(parents=True, exist_ok=True)
     os.environ[_var] = str(TEST_ROOT / _sub)
+# The isolated HOME hides the operator's ~/.hermes, but tests that shell out to
+# the real `hermes` CLI (e.g. kanban board creation) need its installed venv —
+# an empty ~/.hermes triggers a full bootstrap that far exceeds the writer's
+# 30s subprocess timeout. Sharing it is safe for hermeticity: repociv stores
+# stay under the isolated root, and kanban writes go to REPOCIV_KANBAN_DIR /
+# HERMES_KANBAN_HOME, never the default store.
+_HERMES_HOME = REAL_HOME / ".hermes"
+_ISOLATED_HERMES_HOME = TEST_ROOT / "home" / ".hermes"
+if _HERMES_HOME.is_dir() and not os.path.lexists(_ISOLATED_HERMES_HOME):
+    os.symlink(_HERMES_HOME, _ISOLATED_HERMES_HOME)
 # Store-specific overrides and live-service pointers fall back to the isolated
 # root (or to "not configured") instead of whatever the shell exported.
 for _var in (
