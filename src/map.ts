@@ -857,8 +857,9 @@ export function addCityToWorld(
     coord,
     // Sin terreno explícito: lenguaje+actividad si hay extensiones reales;
     // plains cuando el repo no trae datos (contrato histórico del editor).
-    terrain: repo.terrain
-      ?? (Object.keys(repo.extensions).length > 0
+    terrain:
+      repo.terrain ??
+      (Object.keys(repo.extensions).length > 0
         ? terrainWithActivity(inferTerrain(repo.extensions), repo.lastCommitDays)
         : 'plains'),
     city,

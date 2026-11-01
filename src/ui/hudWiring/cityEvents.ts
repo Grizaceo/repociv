@@ -52,7 +52,16 @@ export function wireCityEvents({
     const draft = draftCommand(
       'execute_agent',
       city.id,
-      buildExecuteAgentPayload(city, unit.id, mission, harness, model, provider, unit.type, profile),
+      buildExecuteAgentPayload(
+        city,
+        unit.id,
+        mission,
+        harness,
+        model,
+        provider,
+        unit.type,
+        profile,
+      ),
     );
     void sendCommand(draft).then((res) => {
       if (res.ok) logEvent(`▶ Misión enviada: ${unit.id} → ${city.name}`, 'info');

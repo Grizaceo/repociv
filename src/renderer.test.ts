@@ -693,9 +693,7 @@ describe('Renderer right-click on empty hex — move order', () => {
     fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
 
     expect(state.walkUnitTo).toHaveBeenCalledWith('MAIN', target);
-    expect(
-      (renderer as unknown as { selectedUnit: unknown }).selectedUnit,
-    ).toBe(unit);
+    expect((renderer as unknown as { selectedUnit: unknown }).selectedUnit).toBe(unit);
   });
 
   it('does not move when a unit sits under the cursor (unit menu wins)', () => {

@@ -12,7 +12,6 @@ profile.yaml ni tocan el config vivo del gateway.
 
 from __future__ import annotations
 
-from typing import Any
 
 import pytest
 
