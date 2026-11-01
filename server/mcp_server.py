@@ -314,6 +314,38 @@ def task_cancel(repo: str, issue_id: str) -> Any:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# KANBAN (Hermes boards)  [MUTATES parcial]
+# ══════════════════════════════════════════════════════════════════════════════
+
+@mcp.tool(description=(
+    "Lista los tableros kanban de Hermes en disco: slug, nombre y conteos por columna."
+))
+def kanban_boards() -> Any:
+    return _get("/api/kanban/boards")
+
+
+@mcp.tool(description=(
+    "Devuelve un tablero kanban agrupado por columnas "
+    "(triage|todo|scheduled|ready|running|blocked|review|done). "
+    "slug vacío → el tablero activo."
+))
+def kanban_board(slug: str = "") -> Any:
+    return _get("/api/kanban", {"board": slug} if slug else None)
+
+
+@mcp.tool(description=(
+    "[MUTATES] Crea un tablero kanban de proyecto vía Hermes CLI (no cambia el board activo). "
+    "slug: id minúsculo a-z0-9_-, 'default' reservado. name: nombre visible. "
+    "project_path: directorio local absoluto existente."
+))
+def kanban_board_create(slug: str, name: str, project_path: str) -> Any:
+    return _post(
+        "/api/kanban/boards",
+        {"slug": slug, "name": name, "project_path": project_path},
+    )
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # DIRECTIVES  [MUTATES parcial]
 # ══════════════════════════════════════════════════════════════════════════════
 
