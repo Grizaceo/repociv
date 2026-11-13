@@ -728,3 +728,74 @@ describe('Renderer right-click on empty hex — move order', () => {
     expect((renderer as unknown as { selectedUnit: unknown }).selectedUnit).toBeNull();
   });
 });
+
+// ─── Right-click on a city hex: move order vs. arrived-unit menu ─────────────
+// Regression (dogfooding 2026-11-04): right-click on a city opened its action
+// menu ("Inspeccionar…") and swallowed the move order. The menu is only
+// meaningful once the agent actually stands on the city; before that, a city
+// hex behaves like any other hex and walkUnitTo must fire.
+describe('Renderer right-click on a city hex', () => {
+  const cityTile = { id: 'testia', name: 'Testia' };
+
+  it('walks the selected unit onto an unreached city (menu stays closed)', () => {
+    const { canvas, fire } = makeFakeCanvas();
+    const state = makeFakeState();
+    const renderer = new Renderer(canvas, state as never);
+    renderer.onContextMenu = vi.fn();
+
+    const target = { q: 4, r: 2 };
+    state.world.tiles.set('4,2', { coord: target, city: cityTile });
+    (renderer as unknown as { pickAxial: unknown }).pickAxial = vi.fn(() => target);
+    (renderer as unknown as { unitAtPoint: unknown }).unitAtPoint = vi.fn(() => null);
+
+    const unit = { id: 'WORKER-1', coord: { q: 0, r: 0 }, state: 'idle' };
+    renderer.selectUnit(unit as never);
+    fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
+
+    expect(state.walkUnitTo).toHaveBeenCalledWith('WORKER-1', target);
+    expect(renderer.onContextMenu).not.toHaveBeenCalled();
+  });
+
+  it('opens the city menu when the selected unit already stands on it', () => {
+    const { canvas, fire } = makeFakeCanvas();
+    const state = makeFakeState();
+    const renderer = new Renderer(canvas, state as never);
+    renderer.onContextMenu = vi.fn();
+
+    const target = { q: 4, r: 2 };
+    state.world.tiles.set('4,2', { coord: target, city: cityTile });
+    (renderer as unknown as { pickAxial: unknown }).pickAxial = vi.fn(() => target);
+    // The click landed on the city centre, not on the unit sprite — unitAtPoint
+    // defers to pickOnHex for that call, so the city menu can win the hex.
+    (renderer as unknown as { unitAtPoint: unknown }).unitAtPoint = vi.fn(() => null);
+
+    const unit = { id: 'WORKER-1', coord: target, state: 'idle' };
+    renderer.selectUnit(unit as never);
+    fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
+
+    expect(state.walkUnitTo).not.toHaveBeenCalled();
+    expect(renderer.onContextMenu).toHaveBeenCalled();
+    const items = (renderer.onContextMenu as ReturnType<typeof vi.fn>).mock.calls[0]![0] as {
+      label: string;
+    }[];
+    expect(items.some((i) => i.label.includes('Testia'))).toBe(true);
+    expect(items.some((i) => i.label.includes('aquí'))).toBe(false);
+  });
+
+  it('opens no menu on a city with nothing selected (agent has not arrived)', () => {
+    const { canvas, fire } = makeFakeCanvas();
+    const state = makeFakeState();
+    const renderer = new Renderer(canvas, state as never);
+    renderer.onContextMenu = vi.fn();
+
+    const target = { q: 4, r: 2 };
+    state.world.tiles.set('4,2', { coord: target, city: cityTile });
+    (renderer as unknown as { pickAxial: unknown }).pickAxial = vi.fn(() => target);
+    (renderer as unknown as { unitAtPoint: unknown }).unitAtPoint = vi.fn(() => null);
+
+    fire('contextmenu', new MouseEvent('contextmenu', { clientX: 300, clientY: 300 }));
+
+    expect(state.walkUnitTo).not.toHaveBeenCalled();
+    expect(renderer.onContextMenu).not.toHaveBeenCalled();
+  });
+});

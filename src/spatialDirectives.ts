@@ -155,7 +155,10 @@ export function interpretAreaSelect(params: {
 }
 
 // ─── Context menu items for right-click on city ──────────────────────────────
-// Items are filtered by the selected unit's capabilities and repo restrictions.
+// The renderer only opens this menu once the selected unit already stands on
+// the city — right-click on an unreached city is a plain move order, so there
+// is no "send unit here" item. Items are filtered by the selected unit's
+// capabilities and repo restrictions.
 export function contextMenuForCity(city: City, selectedUnit: Unit | null): ContextMenuItem[] {
   const unit = selectedUnit?.id ?? 'MAIN';
   const aType = selectedUnit?.type ?? 'hero';
@@ -164,21 +167,6 @@ export function contextMenuForCity(city: City, selectedUnit: Unit | null): Conte
   const allowed = (type: CommandType) => canExecute(unit, type, city.id);
 
   const candidates: ContextMenuItem[] = [];
-
-  // "Send unit here" — appears first when a unit is selected
-  if (selectedUnit && allowed('execute_agent')) {
-    candidates.push({
-      label: `Enviar ${selectedUnit.id} aquí`,
-      icon: '▶',
-      risk: 'medium',
-      draft: draftCommand('execute_agent', city.id, {
-        unit: selectedUnit.id,
-        city: city.id,
-        mission: `Misión en ${city.name}`,
-        agentType: selectedUnit.type,
-      }),
-    });
-  }
 
   if (allowed('inspect_repo')) {
     candidates.push({
