@@ -336,6 +336,17 @@ def _spatial_context_block(city_id: str, working_dir: str | None) -> str:
     )
 
 
+def _agent_spawn_env(
+    parent_env: dict[str, str] | None = None, extra_keep: set[str] | frozenset[str] = frozenset()
+) -> dict[str, str]:
+    """Env for adapter subprocesses: redacted secrets, but the RepoCiv runtime
+    vars the mission prompt tells the agent about (bridge URL + token) do get
+    through — spawned agents are first-class citizens of the dashboard."""
+    env = redact_env_for_spawn(parent_env, extra_keep={*extra_keep, "REPOCIV_TOKEN"})
+    env["REPOCIV_BRIDGE_URL"] = _agent_paths.repociv_bridge_url()
+    return env
+
+
 
 def resolve_absolute_file_path(repo_path: str, file_path: str) -> str:
     return _agent_paths.resolve_absolute_file_path(
@@ -924,7 +935,7 @@ def _run_hermes_cli_streaming(
     # the correct config, skills, memory, etc.
     parent_env = os.environ.copy()
     parent_env["HERMES_HOME"] = profile_path
-    env = redact_env_for_spawn(parent_env, extra_keep={"HERMES_HOME"})
+    env = _agent_spawn_env(parent_env, extra_keep={"HERMES_HOME"})
 
     send_to_repociv({
         "type": "chat_chunk", "unit": unit_id, "missionId": mission_id,
@@ -1014,7 +1025,7 @@ def _run_claude_code_streaming(unit_id: str, mission_id: str, mission: str,
     cmd.append(full_prompt)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, bufsize=1, cwd=working_dir or None,
-                            env=redact_env_for_spawn(), start_new_session=True)
+                            env=_agent_spawn_env(), start_new_session=True)
     _bind_owned_process(proc, mission_id, unit_id)
     output_buf: list[str] = []
     assert proc.stdout is not None
@@ -1100,7 +1111,7 @@ def _run_cursor_agent_streaming(
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, bufsize=1, cwd=working_dir or None,
-        env=redact_env_for_spawn(), start_new_session=True,
+        env=_agent_spawn_env(), start_new_session=True,
     )
     _bind_owned_process(proc, mission_id, unit_id)
     output_buf: list[str] = []
@@ -1148,7 +1159,7 @@ def _run_openclaw_streaming(unit_id: str, mission_id: str, mission: str,
     if model:
         cmd.extend(["--model", model])
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, cwd=working_dir or None,
-                            env=redact_env_for_spawn(), start_new_session=True)
+                            env=_agent_spawn_env(), start_new_session=True)
     _bind_owned_process(proc, mission_id, unit_id)
     output_buf: list[str] = []
     assert proc.stdout is not None
@@ -1200,7 +1211,7 @@ def _run_opencode_streaming(unit_id: str, mission_id: str, mission: str,
         text=True,
         bufsize=1,
         cwd=working_dir or None,
-        env=redact_env_for_spawn(),
+        env=_agent_spawn_env(),
         start_new_session=True,
     )
     _bind_owned_process(proc, mission_id, unit_id)
@@ -1271,7 +1282,7 @@ def _run_codex_streaming(unit_id: str, mission_id: str, mission: str,
         stderr=subprocess.PIPE,
         text=True,
         cwd=working_dir or None,
-        env=redact_env_for_spawn(),
+        env=_agent_spawn_env(),
         start_new_session=True,
     )
     _bind_owned_process(proc, mission_id, unit_id)
