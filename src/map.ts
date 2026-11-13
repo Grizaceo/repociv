@@ -517,16 +517,29 @@ export async function removeSelectedRepoPath(repoId: string): Promise<Set<string
   return new Set(data.selectedRepoPaths);
 }
 
+function unwrapReposPayload(data: unknown): ScannedRepo[] {
+  // Newer bridge wraps scanned repos as {repos: [...]}; older returns the bare list.
+  if (Array.isArray(data)) return data as ScannedRepo[];
+  const repos = (data as { repos?: unknown } | null)?.repos;
+  return Array.isArray(repos) ? (repos as ScannedRepo[]) : [];
+}
+
 export async function fetchScannedRepos(): Promise<ScannedRepo[]> {
   const res = await fetch('/api/repos');
   if (!res.ok) throw new Error(`/api/repos HTTP ${res.status}`);
-  return (await res.json()) as ScannedRepo[];
+  return unwrapReposPayload(await res.json());
+}
+
+export async function fetchAllRootsRepos(): Promise<ScannedRepo[]> {
+  const res = await fetch('/api/repos/all-roots');
+  if (!res.ok) throw new Error(`/api/repos/all-roots HTTP ${res.status}`);
+  return unwrapReposPayload(await res.json());
 }
 
 async function fetchSelectedRepos(): Promise<ScannedRepo[]> {
   const res = await fetch('/api/repos/selected');
   if (!res.ok) throw new Error(`/api/repos/selected HTTP ${res.status}`);
-  return (await res.json()) as ScannedRepo[];
+  return unwrapReposPayload(await res.json());
 }
 
 // ─── Multi-root API ──────────────────────────────────────────────────────────
@@ -1659,10 +1672,10 @@ export async function generateWorld(): Promise<World> {
   // Workspace scan is the source of truth for which repos exist on this machine.
   let diskRepos: ScannedRepo[] | null = null;
   try {
-    diskRepos = await fetchScannedRepos();
+    diskRepos = await fetchAllRootsRepos();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    logger.error('[map] /api/repos failed', e);
+    logger.error('[map] /api/repos/all-roots failed', e);
     showMapLoadError(`No pude cargar repos reales: ${message}`);
   }
 
@@ -1933,6 +1946,7 @@ export async function generateWorld(): Promise<World> {
       name: repo.name,
       coord,
       repoPath: repo.repoPath ?? repo.path,
+      rootPath: repo.rootPath,
       population: repo.population,
       territory: [], // recalculated below
       districts,

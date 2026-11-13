@@ -4,7 +4,7 @@ import type { City, Unit } from '../../types.ts';
 import {
   addSelectedRepoPath,
   autoCityCoord,
-  fetchScannedRepos,
+  fetchAllRootsRepos,
   type ScannedRepo,
 } from '../../map.ts';
 import { decodeRepoCityId, findCityByRef } from '../../externalAgents.ts';
@@ -192,7 +192,7 @@ export function wireCityEvents({
       });
       return;
     }
-    const repos = await fetchScannedRepos().catch(() => [] as ScannedRepo[]);
+    const repos = await fetchAllRootsRepos().catch(() => [] as ScannedRepo[]);
     const repo = repos.find(
       (r) =>
         r.path === repoId || (r.repoPath !== undefined && r.repoPath === decodeRepoCityId(repoId)),

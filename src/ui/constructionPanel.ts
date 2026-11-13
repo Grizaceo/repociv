@@ -361,7 +361,10 @@ function buildDOM(): void {
           try {
             const res = await fetch('/api/repos');
             if (res.ok) {
-              const repos = (await res.json()) as Array<{ name: string; path: string }>;
+              const data = (await res.json()) as
+                | { repos?: Array<{ name: string; path: string }> }
+                | Array<{ name: string; path: string }>;
+              const repos = Array.isArray(data) ? data : (data.repos ?? []);
               const found = repos.find((r) => r.path === path);
               if (found) {
                 selectedRepo = found as ScannedRepo;

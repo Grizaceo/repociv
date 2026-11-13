@@ -81,6 +81,10 @@ export interface Nation {
   /** Flag/border color as '#rrggbb'. */
   color: string;
   createdAt: number;
+  /** True for nations derived automatically from a scanned map root. */
+  auto?: boolean;
+  /** Map root this auto-nation represents (auto nations only). */
+  rootPath?: string;
 }
 
 // ─── City ─────────────────────────────────────────────────────────────────
@@ -90,6 +94,8 @@ export interface City {
   coord: Axial;
   /** Filesystem path from scanned repo / manual layout (optional for legacy saves). */
   repoPath?: string;
+  /** Map root under which the repo was scanned (drives default nation). */
+  rootPath?: string;
   population: number; // total files in repo
   territory: Axial[]; // hexes controlled (range 2)
   districts: District[];

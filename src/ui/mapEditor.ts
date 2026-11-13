@@ -11,7 +11,7 @@
 
 import { type Renderer } from '../renderer.ts';
 import { type GameState } from '../game.ts';
-import { fetchScannedRepos, TERRAIN_COLOR, type ScannedRepo } from '../map.ts';
+import { fetchAllRootsRepos, TERRAIN_COLOR, type ScannedRepo } from '../map.ts';
 import { clearMapEdits, PAINTABLE_TERRAINS, TERRAIN_LABELS } from '../mapEdits.ts';
 import {
   clearMapEditHistory,
@@ -292,7 +292,8 @@ export function openMapEditor(renderer?: Renderer, game?: GameState): void {
   _state.renderer.setMapEditorTool(_state.tool);
 
   // The repo list powers the "place" tool; it is only needed for that tool.
-  void fetchScannedRepos()
+  // All registered roots feed the world, so offer repos from every root.
+  void fetchAllRootsRepos()
     .then((repos) => {
       _state.repos = repos;
       if (_state.tool === 'place') renderToolbar();
