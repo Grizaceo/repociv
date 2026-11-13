@@ -929,20 +929,29 @@ export class Renderer {
         this.onContextMenu?.(items, { x: e.clientX, y: e.clientY });
         return;
       }
-      // Priority 2: city tile → city action menu (mission dispatch).
-      // The menu can come back empty (no unit selected + agent policy
-      // disallows every command) — fall through to clearing instead of
-      // popping an empty box.
-      if (tile?.city) {
+      // Priority 2: city tile — the action menu only opens once the
+      // selected unit actually stands on the city (the agent "arrived").
+      // Right-click on a city the unit hasn't reached is a move order
+      // like any other hex, so it falls through to the walkUnitTo below.
+      const selectedHere =
+        this.selectedUnit !== null && tileKey(this.selectedUnit.coord) === tileKey(coord);
+      if (tile?.city && selectedHere) {
         const items = contextMenuForCity(tile.city, this.selectedUnit);
         if (items.length > 0) {
           this.onContextMenu?.(items, { x: e.clientX, y: e.clientY });
           return;
         }
       }
-      // Priority 3: empty hex → clear selection.
+      // Priority 3: any other hex (empty, or a city without an arrived
+      // unit) → Civ-style move order for the selected unit (relocation,
+      // not a mission leg — walkUnitTo preserves its state on arrival).
+      // With nothing selected, right-click only closes overlays.
       hideDirectivePreview();
       hideContextMenu();
+      if (!this._mapEditorMode && !this._placingMode && this.selectedUnit) {
+        this.state.walkUnitTo(this.selectedUnit.id, coord);
+        return;
+      }
       this.selectedUnit = null;
     });
 
@@ -2262,8 +2271,13 @@ export class Renderer {
   private placeRepoAt(coord: Axial): void {
     const repo = this._mapEditorRepo;
     if (!repo) return;
+    this.foundRepoCity(repo, coord);
+  }
+
+  /** Found a city for `repo` on `coord`; shared by the editor and add-to-map. */
+  foundRepoCity(repo: ScannedRepo, coord: Axial): boolean {
     const found = foundCityOp(this.state.world, repo, coord, { record: true });
-    if (!found) return;
+    if (!found) return false;
     let current = found;
     // Units that appeared in the new city leave through GameState on undo and
     // come back on redo (removeCityFromWorld alone would leave them in unitMap).
@@ -2294,6 +2308,12 @@ export class Renderer {
     clearMapEditorRepoSelection();
     invalidatePathCache();
     this.state.notifyUpdate();
+    window.dispatchEvent?.(
+      new CustomEvent('repociv:city-founded', {
+        detail: { repoPath: repo.repoPath ?? repo.path },
+      }),
+    );
+    return true;
   }
 
   getCityRelocateMode(): boolean {

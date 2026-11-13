@@ -247,6 +247,30 @@ RepoCiv también se expone como **MCP server por stdio** (`server/mcp_server.py`
 
 ---
 
+## Agentes en herdr
+
+Un agente abierto en una terminal común no expone un canal para escribirle, y
+Linux bloquea la inyección de teclas en otra terminal (`TIOCSTI`,
+`dev.tty.legacy_tiocsti=0`). herdr es un multiplexor de terminales para agentes:
+expone cada panel por un socket local, para que RepoCiv vea la pantalla real y
+escriba en el agente sin tomar la terminal. Necesitas herdr **0.9.1 o superior**.
+Si aún no lo tienes, consulta el [sitio de herdr](https://herdr.dev).
+
+Corre `herdr` y abre `claude`, `devin` o `hermes` en un panel. En F8 selecciona
+el agente para abrir su ventana en Crónicas; allí encontrarás «⌨ Abrir CLI».
+Si el agente ya corre en otra terminal, ciérralo y retómalo dentro de herdr.
+
+| Agente | En herdr | Fuera de herdr |
+|--------|----------|----------------|
+| Claude Code | Ventana de agente y CLI en vivo. | Solo lectura; si está inactivo, puedes correr un turno que reanuda la sesión. |
+| Devin | Ventana de agente y CLI en vivo. | Solo lectura; no hay turno de reanudación. |
+| Hermes CLI | Ventana de agente y CLI, enlazadas por su lease. | Chat vivo solo en sesiones de bot/gateway verificadas; si está inactivo, un turno. |
+| Codex | Escritura por `codex queue`; su sesión no se enlaza a un panel de herdr. | Escritura por `codex queue`; si está inactivo, un turno. |
+
+Para más detalle, consulta [docs/HERDR_LIVE_CLI.md](docs/HERDR_LIVE_CLI.md).
+
+---
+
 ## Priority Matrix
 
 Puntúa las misiones locales en cola con `priorityScore(mission, now)` en
@@ -327,15 +351,14 @@ operativo. `N` abre el wizard de nuevo perfil en `hotkeys.ts`, mientras que
 | Tecla | Acción |
 |-------|--------|
 | `Ctrl+Q` | Wizard de sesión con perfil seleccionado; Hermes si no hay perfil |
-| `Ctrl+G` | Wizard de nueva sesión Hermes |
-| `Ctrl+Shift+W` / `Ctrl+O` | Wizard de nueva sesión OpenClaw |
-| `Ctrl+E` / `Ctrl+C` | Wizard de nueva sesión Claude |
+| `Ctrl+Shift+W` | Wizard de nueva sesión OpenClaw |
+| `Ctrl+C` | Wizard de nueva sesión Claude |
 | `Ctrl+X` | Wizard de nueva sesión Codex |
-| `Ctrl+R` / `R` | Wizard de nueva sesión Cursor |
+| `R` | Wizard de nueva sesión Cursor |
 | Flechas / `W/A/S/D` | Desplazar cámara |
 | `Q` / `E` | Rotar yaw de la cámara (mapa WebGL; mantener pulsada) |
 | Rueda mantenida (MMB) + arrastre | Orbitar cámara (mapa WebGL) |
-| `1`, `4`–`9` | Seleccionar sesión por slot (`2`/`3` están reservados para la vista) |
+| `1`–`9` | Seleccionar sesión por slot |
 | `Space` | Ciclar al siguiente héroe idle |
 | `Tab` | Ciclar todas las sesiones activas (propias y externas) |
 | `Enter` | Abrir/cerrar side panel |
@@ -390,9 +413,8 @@ src/
 
 server/
 ├── bridge.py            HTTP bridge (entry point: python -m server.bridge)
-├── http_routes.py       Fachada compatible; handlers en routes/
 ├── websocket_handler.py WebSocket bidireccional
-├── mcp_server.py        MCP stdio server (42 tools)
+├── mcp_server.py        MCP stdio server
 ├── agent_runner.py      Ejecuta agentes (Hermes, Claude, Codex, OpenRouter…)
 ├── process_scanner.py   Detecta procesos → spawns automáticos
 ├── task_orchestrator.py Cola de tareas con prioridad

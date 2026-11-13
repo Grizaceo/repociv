@@ -1,8 +1,6 @@
 """Shared executable discovery without importing agent execution or live sessions.
 
-Candidate order is significant. Harness-specific search paths live here, while
-callers retain their existing absent-binary contract
-(``None`` in agent_runner, an empty string in claude_live).
+Candidate order is significant. Harness-specific search paths live here.
 """
 from __future__ import annotations
 
@@ -71,6 +69,16 @@ def find_hermes_cli() -> str | None:
         shutil.which("hermes"),
         str(Path.home() / ".local" / "bin" / "hermes"),
         "/usr/local/bin/hermes",
+    ]
+    return first_executable(candidates)
+
+
+def find_herdr() -> str | None:
+    candidates = [
+        shutil.which("herdr"),
+        str(Path.home() / ".local" / "bin" / "herdr"),
+        str(Path.home() / ".cargo" / "bin" / "herdr"),
+        "/usr/local/bin/herdr",
     ]
     return first_executable(candidates)
 

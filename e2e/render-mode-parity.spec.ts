@@ -85,17 +85,18 @@ test.describe('hex2d ↔ WebGL parity', () => {
     expect(errors, 'no JS errors in webgl mode').toEqual([]);
   });
 
-  test('hotkey 3 cycles flat ↔ webgl and the value is observable in localStorage', async ({
+  test('hotkey F2 cycles flat ↔ webgl and the value is observable in localStorage', async ({
     page,
   }) => {
     await bootWithMode(page, 'flat');
-    // Press hotkey 3 to cycle. The bound key handler in
-    // src/ui/hudWiring/hotkeys.ts maps case '3' to toggleView(),
+    // Press hotkey F2 to cycle. The bound key handler in
+    // src/ui/hudWiring/hotkeys.ts maps F2 to toggleView(),
     // which calls renderer.cycleWorldRenderMode(), which calls
     // persistRenderMode(). Result: localStorage 'repociv:renderer'
-    // flips from 'flat' to 'webgl'.
+    // flips from 'flat' to 'webgl'. (Bare digits select dock slots —
+    // the view toggle moved to F2; see SCOPE.md.)
     await page.locator('#main-canvas').click();
-    await page.keyboard.press('3');
+    await page.keyboard.press('F2');
     // Intent is persisted before the lazy Three.js import; still poll in
     // case a slower path writes storage after init.
     await expect

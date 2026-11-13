@@ -12,6 +12,7 @@
 @import './panels/model-selectors.css';
 @import './panels/city-panel.css';
 @import './panels/agents-panel.css';
+@import './panels/terminal-panel.css';
 @import './panels/approval-panel.css';
 @import './panels/spatial-directive.css';
 @import './panels/context-menu.css';
@@ -244,11 +245,6 @@ body.local-view::after {
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
-}
-.map-label-capital {
-  color: #f0d060;
-  border-color: rgba(240, 208, 96, 0.55);
-  font-size: 12px;
 }
 .map-label-district {
   font-size: 9px;

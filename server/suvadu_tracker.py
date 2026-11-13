@@ -56,9 +56,9 @@ import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Iterable, Protocol, Sequence
+from typing import Any, Callable, Iterable, Mapping, Protocol, Sequence
 
-from server import session_liveness, session_reply, session_resume, transcript_work
+from server import claude_transcript, session_liveness, session_reply, session_resume, transcript_work
 
 SendFn = Callable[[dict[str, Any]], None]
 LivenessFn = Callable[[], session_liveness.Liveness]
@@ -186,6 +186,14 @@ class Observation:
     position_repo: str = ""
     position_at_ms: int = 0
     related_native_ids: tuple[str, ...] = ()  # source-verified compression lineage only
+
+
+def _herdr_pane(panes: Mapping[str, Any], obs: Observation) -> dict[str, Any] | None:
+    for native_id in (obs.native_id, *obs.related_native_ids):
+        pane = panes.get(native_id)
+        if pane is not None:
+            return pane.to_dict()
+    return None
 
 
 def _as_int(value: Any) -> int | None:
@@ -661,6 +669,13 @@ class SuvaduSource:
 
     def chat(self, obs: Observation, *, limit: int) -> dict[str, Any]:
         """Last ``limit`` prompts/responses, paging back from the end."""
+        if obs.agent.lower() in ("claude", "claude-code"):
+            path = self._transcript(obs)
+            if path:
+                try:
+                    return claude_transcript.read_chat(path, limit=limit)
+                except OSError:
+                    pass
         session_id = obs.session_id
         try:
             head = json.loads(self._run(["agent", "session", session_id, "--limit", "1"]))
@@ -732,6 +747,7 @@ class ExternalAgentTracker:
         sources: Sequence[AgentSource] | None = None,
         liveness: LivenessFn = session_liveness.probe,
         live_chat_router: Any | None = None,
+        herdr_panes: Callable[[], Mapping[str, Any]] | None = None,
         positions: Any | None = None,
     ) -> None:
         """``sources`` defaults to Suvadu alone, driven by ``run`` (or the real CLI)."""
@@ -745,6 +761,7 @@ class ExternalAgentTracker:
         self._clock = clock
         self._liveness = liveness
         self._live_chat_router = live_chat_router
+        self._herdr_panes = herdr_panes
         if sources is None:
             suv_run: RunFn = run or (lambda args: run_suv(config.bin_path, args, config.timeout_s))
             sources = [SuvaduSource(suv_run, clock)]
@@ -816,9 +833,8 @@ class ExternalAgentTracker:
 
         One /proc scan per poll, shared by every observation. A probe that fails
         leaves ``live`` as None and the states fall back to timestamps alone. An
-        observation whose source already declared ``live`` (it owns the process,
-        e.g. claude-live) keeps that verdict: the probe is approximate, the
-        source is not."""
+        observation whose source already declared ``live`` keeps that verdict:
+        the probe is approximate."""
         try:
             reading = self._liveness()
         except Exception:
@@ -940,6 +956,20 @@ class ExternalAgentTracker:
             self._live_chat_router = default_router()
         return self._live_chat_router.capability(obs).to_dict()
 
+    def _herdr_panes_by_session(self) -> Mapping[str, Any]:
+        """Session id → its herdr pane. Exact owners only: see ``panes_for_sessions``."""
+        if self._herdr_panes is not None:
+            return self._herdr_panes()
+        from server import devin_sessions, herdr_runtime, session_liveness
+
+        return herdr_runtime.panes_for_sessions(
+            {
+                **session_liveness.claude_session_pids(),
+                **session_liveness.hermes_session_pids(),
+                **devin_sessions.session_pids(),
+            }
+        )
+
     def _recent_rows(
         self,
         observations: list[Observation],
@@ -959,6 +989,7 @@ class ExternalAgentTracker:
         working_ms = self.config.working_s * 1000
         rows: list[dict[str, Any]] = []
         listed: dict[str, Observation] = {}
+        panes = self._herdr_panes_by_session()
         for obs in sorted(observations, key=lambda o: o.last_activity_ms, reverse=True):
             age_ms = max(0, now_ms - obs.last_activity_ms)
             if obs.session_id in listed or age_ms > recent_ms:
@@ -994,6 +1025,7 @@ class ExternalAgentTracker:
                 "subagent": obs.parent_id is not None,
                 "imported": obs.imported,
                 "liveChat": self._chat_capability(obs),
+                "herdrPane": _herdr_pane(panes, obs),
             })
         return rows, listed
 
@@ -1186,7 +1218,6 @@ def start(send: SendFn, config: TrackerConfig | None = None) -> bool:
     if not cfg.enabled or _thread is not None:
         return False
     from server import (  # noqa: PLC0415
-        claude_live,
         claude_sessions,
         devin_sessions,
         hermes_sessions,
@@ -1212,8 +1243,6 @@ def start(send: SendFn, config: TrackerConfig | None = None) -> bool:
     opencode = opencode_sessions.source_from_env(recent_s=cfg.recent_s)
     if opencode is not None:
         sources.append(opencode)
-    # The process-owned claude channel: its sessions declare their own liveness.
-    sources.append(claude_live.ClaudeLiveSource(claude_live.get_manager()))
     tracker = ExternalAgentTracker(cfg, send=send, sources=sources)
 
     def _loop() -> None:

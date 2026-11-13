@@ -46,7 +46,7 @@
             <i data-lucide="flask-conical" class="res-icon"></i>
             <span class="res-value">0</span>
           </div>
-          <div class="resource" id="res-production" title="Capacidad Industrial">
+          <div class="resource" id="res-production" title="Tokens consumidos por las ciudades (kTokens)">
             <i data-lucide="settings" class="res-icon"></i>
             <span class="res-value">0</span>
           </div>
@@ -208,7 +208,7 @@
             <div id="log-messages"></div>
           </div>
           <div id="minimap-button-strip">
-            <button id="btn-toggle-3d" title="Cambiar Vista 2D/3D [2/3]" aria-label="Cambiar vista 2D/3D">
+            <button id="btn-toggle-3d" title="Cambiar Vista 2D/3D [F2]" aria-label="Cambiar vista 2D/3D">
               <i data-lucide="box"></i>
             </button>
             <button id="btn-tasks" title="Tareas activas [F9]" aria-label="Panel de tareas">
@@ -253,7 +253,7 @@
                 <h4 class="city-col-title">RECURSOS</h4>
                 <div class="city-res"><span class="res-icon">⬡</span> Oro <span id="city-res-gold" class="res-val gold">0</span></div>
                 <div class="city-res"><span class="res-icon">◈</span> Ciencia <span id="city-res-sci" class="res-val sci">0</span></div>
-                <div class="city-res"><span class="res-icon">⚙</span> Producción <span id="city-res-prod" class="res-val prod">0</span></div>
+                <div class="city-res"><span class="res-icon">⚙</span> Producción <span id="city-res-prod" class="res-val prod">0</span> kT</div>
              </div>
              <div class="city-col">
                 <h4 class="city-col-title">ÚLTIMAS MISIONES</h4>
@@ -288,13 +288,10 @@
           <div class="kbh-grid">
             <div class="kbh-section">
               <h4>Spawn agentes</h4>
-              <kbd>Ctrl</kbd>+<kbd>Q</kbd> Spawn agente principal<br>
-              <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> Spawn Worker<br>
-              <kbd>Ctrl</kbd>+<kbd>E</kbd> Spawn Scout<br>
-              <kbd>Ctrl</kbd>+<kbd>O</kbd> Spawn openclaw<br>
+              <kbd>Ctrl</kbd>+<kbd>Q</kbd> Spawn Hermes (o perfil elegido)<br>
               <kbd>Ctrl</kbd>+<kbd>C</kbd> Spawn Claude<br>
+              <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> Spawn openclaw<br>
               <kbd>Ctrl</kbd>+<kbd>X</kbd> Spawn Codex<br>
-              <kbd>Ctrl</kbd>+<kbd>G</kbd> Spawn Praetorian<br>
               <kbd>R</kbd> Spawn Cursor<br>
             </div>
             <div class="kbh-section">
@@ -306,7 +303,7 @@
             </div>
             <div class="kbh-section">
               <h4>Selección</h4>
-              <kbd>1</kbd>,<kbd>4</kbd>–<kbd>9</kbd> Seleccionar héroe (2/3: vista)<br>
+              <kbd>1</kbd>–<kbd>9</kbd> Seleccionar héroe<br>
               <kbd>Space</kbd> Ciclar a héroe idle<br>
               <kbd>,</kbd> Focus cámara a agente idle<br>
               <kbd>Tab</kbd> Siguiente héroe<br>
@@ -324,7 +321,7 @@
               <h4>Vista</h4>
               <kbd>G</kbd> Grid de hexes<br>
               <kbd>F</kbd> Debug overlay<br>
-              <kbd>2</kbd>/<kbd>3</kbd> Cambiar Vista 2D/3D<br>
+              <kbd>F2</kbd> Cambiar Vista 2D/3D<br>
               <kbd>U</kbd> Mostrar agentes ocultos<br>
               <kbd>F6</kbd> Tablero Kanban<br>
               <kbd>V</kbd> Fog of war<br>
@@ -340,7 +337,7 @@
       <!-- Hotkeys Legend -->
       <div id="hotkeys-ribbon">
         <span><kbd>WASD</kbd>/<kbd>←↑↓→</kbd> mover · <kbd>Q</kbd>/<kbd>E</kbd> rotar</span>
-        <span><kbd>Ctrl</kbd>+<kbd>Q/W/E/O/C/X/G</kbd> spawn</span>
+        <span><kbd>Ctrl</kbd>+<kbd>Q/C/X</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> spawn · <kbd>R</kbd> Cursor</span>
         <span><kbd>1</kbd>·<kbd>4-9</kbd> selección</span>
         <span><kbd>Enter</kbd> chat</span>
         <span><kbd>F6</kbd> Kanban de Hermes</span>
@@ -376,7 +373,6 @@
       <div id="loading-bar"><div id="loading-fill"></div></div>
     </div>
   </div>
-
 
   <script type="module" src="/src/main.ts"></script>
 </body>

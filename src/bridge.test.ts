@@ -399,6 +399,32 @@ describe('BridgeEvents handleBridgeEvent', () => {
     bridge.stop();
   });
 
+  it('never auto-approves a herdr launch when chat auto-approval is enabled', async () => {
+    const appendApprovalCard = vi.mocked(uiMod.appendApprovalCard);
+    appendApprovalCard.mockClear();
+    const state = makeState();
+    const bridge = new BridgeEvents(state);
+    bridge.start();
+    await vi.advanceTimersByTimeAsync(100);
+    const src = FakeEventSource.instances[0]!;
+    src.open();
+    src.message({
+      type: 'waiting_approval',
+      commandId: 'herdr-1',
+      commandType: 'herdr_launch',
+      target: 'repociv',
+      risk: 'low',
+    });
+    expect(appendApprovalCard).toHaveBeenCalledWith(
+      'repociv',
+      'herdr-1',
+      'herdr_launch',
+      'repociv',
+      'low',
+    );
+    bridge.stop();
+  });
+
   it('discards and logs invalid bridge events', async () => {
     const logEvent = vi.mocked(uiMod.logEvent);
     logEvent.mockClear();
@@ -631,7 +657,8 @@ describe('BridgeEvents handleBridgeEvent', () => {
       unit: 'WORKER',
       questName: 'Analyze repo',
     });
-    expect(state.startMission).toHaveBeenCalledWith('ms-10', 'WORKER', 'Analyze repo');
+    // El 4º arg es cityId (añadido en e2002f5); aquí la unidad no existe → undefined.
+    expect(state.startMission).toHaveBeenCalledWith('ms-10', 'WORKER', 'Analyze repo', undefined);
     bridge.stop();
   });
 
@@ -860,27 +887,13 @@ describe('BridgeEvents WS transport', () => {
     bridge.stop();
   });
 
-  it('sends commands via WS when connected', async () => {
+  it('no longer exposes the broken legacy send() command path', async () => {
+    // A1: BridgeEvents.send(type, payload) shipped {type, ...payload} with no
+    // `target` over the WS command channel and was rejected by bridge.py.
+    // Command drafts go through sendCommand() (HTTP /commands) instead.
     const state = makeState();
     const bridge = new BridgeEvents(state);
-    bridge.start();
-
-    await vi.advanceTimersByTimeAsync(200);
-
-    const ws = FakeWebSocket.instances[0]!;
-    ws.authenticate();
-
-    // Clear the auth message sent on open
-    ws.sentMessages = [];
-
-    bridge.bridgeOnline = true;
-    bridge.send('unit_command', { unit: 'MAIN', city: 'main', mission: 'test' });
-
-    expect(ws.sentMessages.length).toBeGreaterThan(0);
-    const sent = JSON.parse(ws.sentMessages[0]!);
-    expect(sent.type).toBe('command');
-
-    bridge.stop();
+    expect('send' in bridge).toBe(false);
   });
 
   it('sends approvals via WS when connected', async () => {

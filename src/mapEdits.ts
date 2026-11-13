@@ -17,7 +17,7 @@ import type { Axial } from './hex.ts';
 import { tileKey } from './types.ts';
 import type { City, Terrain } from './types.ts';
 
-export const MAP_EDITS_STORAGE_KEY = 'repociv:map-edits:v1';
+const MAP_EDITS_STORAGE_KEY = 'repociv:map-edits:v1';
 
 /** Terrains the editor can paint. `sacred` is capital-only and not paintable. */
 export const PAINTABLE_TERRAINS: Terrain[] = [
@@ -124,11 +124,7 @@ export function getMapEdits(): MapEditStore {
   return _cache;
 }
 
-export function loadMapEdits(): MapEditStore {
-  return getMapEdits();
-}
-
-export function saveMapEdits(store: MapEditStore): void {
+function saveMapEdits(store: MapEditStore): void {
   _cache = store;
   if (!canUseLocalStorage()) return;
   window.localStorage.setItem(MAP_EDITS_STORAGE_KEY, JSON.stringify(store));
@@ -264,6 +260,20 @@ export function findPlacedCityEntry(
 }
 
 /** Wipe every manual edit (terrain, hexes, cities). Nations are kept. */
+/**
+ * Which city owns the hex at `coord` — territory containment OR exact centre
+ * match. Shared by every "unit → city" resolution (spawn side-panel sync,
+ * chat context, approval navigation) so a unit standing on a district hex
+ * resolves the same city everywhere.
+ */
+export function findCityForCoord(cities: readonly City[], coord: Axial): City | undefined {
+  return cities.find(
+    (c) =>
+      (c.coord.q === coord.q && c.coord.r === coord.r) ||
+      c.territory.some((t) => t.q === coord.q && t.r === coord.r),
+  );
+}
+
 export function clearMapEdits(): void {
   saveMapEdits({
     ...EMPTY_STORE,

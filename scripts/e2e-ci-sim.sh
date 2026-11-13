@@ -68,10 +68,38 @@ export REPOCIV_CONFIG_DIR="${TMP}/repociv"
 export REPOCIV_SKIP_DOTENV=1
 export REPOCIV_PORT=5373 VITE_PORT=5373 BRIDGE_PORT=5374 BRIDGE_WS_PORT=5375
 
+# Hermetic stores — same scrub conftest.py applies to pytest. A real HOME or a
+# shell-exported store path lets the spawned bridge read live Suvadu/Hermes/
+# Devin/mcode/Kanban state: real sessions leaked into specs as fake units.
+REAL_HOME="${HOME}"
+export HOME="${TMP}/home"
+export XDG_CONFIG_HOME="${TMP}/xdg/config"
+export XDG_DATA_HOME="${TMP}/xdg/data"
+export XDG_CACHE_HOME="${TMP}/xdg/cache"
+mkdir -p "${HOME}" "${XDG_CONFIG_HOME}" "${XDG_DATA_HOME}" "${XDG_CACHE_HOME}"
+
+# Playwright's bundled browsers live under the real ~/.cache — keep them
+# reachable across the HOME redirect (a system Chromium still wins in config).
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-${REAL_HOME}/.cache/ms-playwright}"
+
+# Same unset list as conftest.py: live store pointers, gateway creds and
+# provider env must not leak in from the developer shell. The e2e stack runs
+# the bridge's dev-mode auth, so REPOCIV_TOKEN goes too.
+unset REPOCIV_DATA_DIR REPOCIV_STATE_DIR REPOCIV_WONDERS_DIR \
+  REPOCIV_PENDING_WORK_STATE_FILE REPOCIV_PENDING_LOCAL_FILE \
+  REPOCIV_HERMES_HOME REPOCIV_MCODE_HOME REPOCIV_DEVIN_DATA_DIR \
+  REPOCIV_OPENCODE_DATA_DIR REPOCIV_KANBAN_DIR REPOCIV_TOKEN \
+  HERMES_ROOT HERMES_HOME HERMES_KEY CODEX_HOME CDAILY_DB_PATH \
+  HERMES_GATEWAY_LOCK_DIR SUVADU_BIN
+
 # CI has no Hermes harness, so the app shows the degraded-mode banner (and the
-# banner's fixed strip covers the top bar). E2E_SIM_NO_HERMES=1 reproduces that
-# condition locally by pointing the bridge probe at a dead port.
-if [[ "${E2E_SIM_NO_HERMES:-0}" == "1" ]]; then
+# banner's fixed strip covers the top bar). Dead port by default matches that:
+# a gateway actually running on this machine would otherwise inject real units.
+# E2E_SIM_LIVE_HERMES=1 opts back into the real gateway (E2E_SIM_NO_HERMES
+# stays accepted as a deprecated no-op).
+if [[ "${E2E_SIM_LIVE_HERMES:-0}" == "1" && "${E2E_SIM_NO_HERMES:-0}" != "1" ]]; then
+  unset HERMES_URL
+else
   export HERMES_URL=http://127.0.0.1:9/v1
 fi
 

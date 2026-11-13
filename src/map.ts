@@ -10,6 +10,7 @@ import {
   spiralCoords,
   axialDistance,
   axialNeighbours,
+  axialRing,
   axialAdd,
   axialEquals,
   axialSub,
@@ -45,7 +46,7 @@ import {
   terrainOverrideFor,
   type PlacedCityEntry,
 } from './mapEdits.ts';
-import { applyNationsToWorld, cityKey } from './nations.ts';
+import { applyNationsToWorld, cityKey, getNationStore } from './nations.ts';
 
 // ─── Wonder placement ───────────────────────────────────────────────────────
 export interface WonderPlacement {
@@ -226,6 +227,25 @@ function inferTerrain(extensions: Record<string, number>): Terrain {
   return best;
 }
 
+// Actividad modula el bioma del lenguaje: ≤30 días vivo = bioma base,
+// 31–180 = un paso más frío, >180 = helado. -1 (sin git) no modula.
+const COLDER_STEP: Record<Terrain, Terrain> = {
+  forest: 'plains',
+  plains: 'hills',
+  mountain: 'hills',
+  hills: 'ice',
+  desert: 'ice',
+  ocean: 'ocean',
+  ice: 'ice',
+  sacred: 'sacred',
+};
+
+export function terrainWithActivity(base: Terrain, lastCommitDays: number): Terrain {
+  if (lastCommitDays > 180) return 'ice';
+  if (lastCommitDays > 30) return COLDER_STEP[base];
+  return base;
+}
+
 // ─── Terrain colors (Canvas fill + iso side faces) ───────────────────────────
 export const TERRAIN_COLOR: Record<
   Terrain,
@@ -315,6 +335,8 @@ export interface ScannedRepo {
   population: number;
   extensions: Record<string, number>;
   gold: number;
+  /** Lifetime tokens attributed to this repo by the server ledger. */
+  tokens?: number;
   lastCommitDays: number;
   isLegacy: boolean;
   hasGit: boolean;
@@ -495,16 +517,29 @@ export async function removeSelectedRepoPath(repoId: string): Promise<Set<string
   return new Set(data.selectedRepoPaths);
 }
 
+function unwrapReposPayload(data: unknown): ScannedRepo[] {
+  // Newer bridge wraps scanned repos as {repos: [...]}; older returns the bare list.
+  if (Array.isArray(data)) return data as ScannedRepo[];
+  const repos = (data as { repos?: unknown } | null)?.repos;
+  return Array.isArray(repos) ? (repos as ScannedRepo[]) : [];
+}
+
 export async function fetchScannedRepos(): Promise<ScannedRepo[]> {
   const res = await fetch('/api/repos');
   if (!res.ok) throw new Error(`/api/repos HTTP ${res.status}`);
-  return (await res.json()) as ScannedRepo[];
+  return unwrapReposPayload(await res.json());
+}
+
+export async function fetchAllRootsRepos(): Promise<ScannedRepo[]> {
+  const res = await fetch('/api/repos/all-roots');
+  if (!res.ok) throw new Error(`/api/repos/all-roots HTTP ${res.status}`);
+  return unwrapReposPayload(await res.json());
 }
 
 async function fetchSelectedRepos(): Promise<ScannedRepo[]> {
   const res = await fetch('/api/repos/selected');
   if (!res.ok) throw new Error(`/api/repos/selected HTTP ${res.status}`);
-  return (await res.json()) as ScannedRepo[];
+  return unwrapReposPayload(await res.json());
 }
 
 // ─── Multi-root API ──────────────────────────────────────────────────────────
@@ -570,7 +605,11 @@ export async function pickMapRootFolder(): Promise<{
   root: string;
   totalRepos: number;
 }> {
-  const res = await fetch('/api/map-roots/pick', { method: 'POST' });
+  const res = await fetch('/api/map-roots/pick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
   if (!res.ok) throw new Error(`/api/map-roots/pick HTTP ${res.status}`);
   return (await res.json()) as { ok: boolean; root: string; totalRepos: number };
 }
@@ -829,7 +868,13 @@ export function addCityToWorld(
   // Add city tile to world.tiles
   world.tiles.set(tileKey(coord), {
     coord,
-    terrain: repo.terrain ?? 'plains',
+    // Sin terreno explícito: lenguaje+actividad si hay extensiones reales;
+    // plains cuando el repo no trae datos (contrato histórico del editor).
+    terrain:
+      repo.terrain ??
+      (Object.keys(repo.extensions).length > 0
+        ? terrainWithActivity(inferTerrain(repo.extensions), repo.lastCommitDays)
+        : 'plains'),
     city,
     resources: { gold: repo.gold, science: repo.science ?? 0, production: repo.production ?? 0 },
     inFog: false,
@@ -1186,7 +1231,7 @@ export interface RemovedCity {
 }
 
 /** Saved state a move overwrote, for undo. */
-export interface MovedCityPersist {
+interface MovedCityPersist {
   /** Manual layout entry the move updated (its stable key) and its old coord. */
   manual: { repoPath: string; coord: Axial } | null;
   /** placedCities entry the move updated or created, with its old coord. */
@@ -1228,7 +1273,7 @@ const NO_RECORD: MapEditOpts = { record: false };
 const PAINTABLE = new Set<string>(PAINTABLE_TERRAINS);
 
 /** A hex can be painted unless it is missing or the capital's sacred ground. */
-export function canPaintHex(world: World, coord: Axial): boolean {
+function canPaintHex(world: World, coord: Axial): boolean {
   const tile = world.tiles.get(tileKey(coord));
   return !!tile && !tile.city?.isCapital;
 }
@@ -1252,7 +1297,7 @@ export function paintHexOp(
 }
 
 /** A hex can be erased unless it holds a city, a district or belongs to one. */
-export function canEraseHex(world: World, coord: Axial): boolean {
+function canEraseHex(world: World, coord: Axial): boolean {
   const tile = world.tiles.get(tileKey(coord));
   if (!tile) return false;
   if (tile.city || tile.district) return false;
@@ -1272,7 +1317,7 @@ export function eraseHexOp(world: World, coord: Axial, opts: MapEditOpts): Tile 
 }
 
 /** A city can be taken off the map unless it is the capital. */
-export function canRemoveCity(world: World, city: City): boolean {
+function canRemoveCity(world: World, city: City): boolean {
   return !city.isCapital && world.cities.includes(city);
 }
 
@@ -1295,8 +1340,10 @@ export function removeCityOp(world: World, city: City, opts: MapEditOpts): Remov
   return { city, index, units, placedEntry, wasRemovedKey };
 }
 
+const MIN_CITY_DISTANCE = 3;
+
 /** A repo can be founded on a free hex that is not the ocean. */
-export function canFoundCity(world: World, repo: ScannedRepo, coord: Axial): boolean {
+function canFoundCity(world: World, repo: ScannedRepo, coord: Axial): boolean {
   const tile = world.tiles.get(tileKey(coord));
   if (!tile || tile.city || tile.district) return false;
   if (tile.terrain === 'ocean') return false;
@@ -1306,6 +1353,36 @@ export function canFoundCity(world: World, repo: ScannedRepo, coord: Axial): boo
   return !world.cities.some(
     (c) => c.id === key || c.repoPath === key || c.id === repo.path || c.repoPath === repo.path,
   );
+}
+
+/**
+ * Closest free hex for a repo added to the map without the editor: around its
+ * nation's cities when the repo is aligned to one, else around the capital.
+ */
+export function autoCityCoord(world: World, repo: ScannedRepo): Axial | null {
+  const cities = world.cities;
+  const assignments = getNationStore().assignments;
+  const nationId = assignments[repo.repoPath ?? repo.path];
+  let anchors = nationId ? cities.filter((c) => assignments[cityKey(c)] === nationId) : [];
+  if (anchors.length === 0) {
+    const capital = cities.find((c) => c.isCapital) ?? cities[0];
+    anchors = capital ? [capital] : [];
+  }
+  // Prefer MIN_CITY_DISTANCE like generated cities; dense worlds may leave no
+  // such hex, so fall back to any legal founding spot in the same ring order.
+  for (const minDist of [MIN_CITY_DISTANCE, 1]) {
+    for (let r = MIN_CITY_DISTANCE; r <= 12; r++) {
+      for (const anchor of anchors) {
+        for (const coord of axialRing(anchor.coord, r)) {
+          if (!canFoundCity(world, repo, coord)) continue;
+          if (cities.every((c) => axialDistance(coord, c.coord) >= minDist)) {
+            return coord;
+          }
+        }
+      }
+    }
+  }
+  return null;
 }
 
 export function foundCityOp(
@@ -1586,7 +1663,6 @@ export function applyMapEdits(world: World, diskRepos: ScannedRepo[] = []): void
 }
 
 export async function generateWorld(): Promise<World> {
-  const MIN_CITY_DISTANCE = 3;
   const tiles = new Map<string, Tile>();
   const cities: City[] = [];
   // Shared selection (state.json, served by /api/repo-selections) is the source
@@ -1596,10 +1672,10 @@ export async function generateWorld(): Promise<World> {
   // Workspace scan is the source of truth for which repos exist on this machine.
   let diskRepos: ScannedRepo[] | null = null;
   try {
-    diskRepos = await fetchScannedRepos();
+    diskRepos = await fetchAllRootsRepos();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    logger.error('[map] /api/repos failed', e);
+    logger.error('[map] /api/repos/all-roots failed', e);
     showMapLoadError(`No pude cargar repos reales: ${message}`);
   }
 
@@ -1715,9 +1791,11 @@ export async function generateWorld(): Promise<World> {
       ? ('ice' as Terrain)
       : r.population === 0
         ? ('ocean' as Terrain)
-        : inferTerrain(r.extensions),
+        : terrainWithActivity(inferTerrain(r.extensions), r.lastCommitDays),
     science: Math.min(99, Math.floor(r.gold / 10)),
-    production: Math.min(99, Math.floor(r.gold / 50)),
+    // Producción ≈ uso de tokens del ledger, en kTokens (cap 99). Oro/ciencia
+    // siguen fuera de scope: science queda derivada del gold=0 del scan.
+    production: Math.min(99, Math.floor((r.tokens ?? 0) / 1000)),
     // Keep the coord the manual loop resolved: an old entry keyed by the
     // absolute path is not in manualRepoMap (keyed by the stable id).
     manualCoord: r.manualCoord ?? manualRepoMap.get(r.path),
@@ -1868,6 +1946,7 @@ export async function generateWorld(): Promise<World> {
       name: repo.name,
       coord,
       repoPath: repo.repoPath ?? repo.path,
+      rootPath: repo.rootPath,
       population: repo.population,
       territory: [], // recalculated below
       districts,

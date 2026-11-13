@@ -73,10 +73,9 @@ def get_agentic_os_status(ctx: "RouteContext") -> tuple[int, Any]:
     from server.agentic_os_bus import bus_status  # import local, DORMANT
     return 200, bus_status().to_dict()
 ```
-Re-exportar en `server/http_routes.py` (`from server.routes.core import
-get_agentic_os_status`) y registrar en la tabla de rutas del bridge
-(patrón de `get_pending` — sin auth, read-only; o con auth si se prefiere
-consistencia con `/events`).
+Registrar en la tabla de rutas exactas `server/routes/registry.py`
+(`GET_EXACT`, patrón de `get_pending` — sin auth, read-only; o con auth
+si se prefiere consistencia con `/events`).
 
 ### 2. Ingesta opcional en el event_store
 Para que el dashboard muestre los eventos del bus junto a los de comandos:

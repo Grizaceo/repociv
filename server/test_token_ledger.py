@@ -238,3 +238,50 @@ def test_fatigue_samples_survive_a_restart(tmp_path: Path) -> None:
     TokenLedger(state_dir=tmp_path).log_usage("claude-haiku", 100_000, 0, agent="WORKER")
     reloaded = TokenLedger(state_dir=tmp_path)
     assert reloaded.get_agent_fatigue("WORKER", window_s=3600.0, max_tokens=200_000) == 50
+
+
+# ── Per-city tracking (producción ≈ tokens) ────────────────────────────────────
+
+def test_log_usage_tracks_per_city(ledger: TokenLedger) -> None:
+    ledger.log_usage("claude-haiku", 100, 50, agent="u1", city="repociv")
+    ledger.log_usage("claude-sonnet", 200, 100, agent="u2", city="repociv")
+    ledger.log_usage("claude-haiku", 10, 5, agent="u3")  # sin ciudad
+    ledger.log_usage("claude-haiku", 7, 3, city="/abs/path-city")
+
+    w = ledger.get_city_usage("repociv")
+    assert w["prompt"] == 300
+    assert w["completion"] == 150
+    assert w["total"] == 450
+    assert w["lastAt"] > 0
+    assert ledger.get_city_usage("/abs/path-city")["total"] == 10
+
+    # Ciudad desconocida: ceros, nunca produjo.
+    assert ledger.get_city_usage("nunca") == {"prompt": 0, "completion": 0, "total": 0, "lastAt": 0.0}
+
+
+def test_city_usage_persists_across_instances(tmp_path: Path) -> None:
+    l1 = TokenLedger(state_dir=tmp_path)
+    l1.log_usage("claude-haiku", 100, 50, agent="u", city="repociv")
+
+    l2 = TokenLedger(state_dir=tmp_path)
+    assert l2.get_city_usage("repociv")["total"] == 150
+
+
+def test_scan_repos_emits_city_tokens(tmp_path: Path, monkeypatch) -> None:
+    """El scan de onboarding emite tokens por repo sumando ambas formas de
+    city_id (nombre y path) — la UI convierte a kTokens para producción."""
+    from server import token_ledger as _tl
+    from server.routes import onboarding as _onb
+
+    repo_dir = tmp_path / "repociv"
+    repo_dir.mkdir()
+    (repo_dir / "x.py").write_text("print(1)\n")
+
+    ledger = TokenLedger(state_dir=tmp_path / "state")
+    ledger.log_usage("m", 1000, 500, city="repociv")          # city_id forma nombre
+    ledger.log_usage("m", 700, 300, city=str(repo_dir))     # city_id forma path
+    monkeypatch.setattr(_tl, "_singleton", ledger)
+
+    repos = _onb._scan_repos_in_root(str(tmp_path))
+    entry = next(r for r in repos if r["name"] == "repociv")
+    assert entry["tokens"] == 2500  # 1500 (nombre) + 1000 (path)

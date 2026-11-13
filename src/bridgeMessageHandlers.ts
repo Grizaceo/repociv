@@ -31,7 +31,6 @@ import {
 } from './ui/index.ts';
 import { cfg } from './gameConfig.ts';
 import { approveCommand } from './commandBus.ts';
-import { terminalPanel } from './terminalPanel.ts';
 import { cityForRef, isExternalAgentUnit } from './externalAgents.ts';
 
 // ─── Context ────────────────────────────────────────────────────────────────
@@ -45,7 +44,6 @@ export interface MessageContext {
   setOperationTicker: typeof setOperationTicker;
   appendChatChunk: typeof appendChatChunk;
   appendApprovalCard: typeof appendApprovalCard;
-  terminalPanel: typeof terminalPanel;
   playSound: (type: 'move' | 'complete' | 'mission') => void;
   approveCommand: typeof approveCommand;
   expireApproval?: (commandId: string) => void;
@@ -197,7 +195,12 @@ const HANDLERS: HandlerByType = {
 
   // ─── Missions ─────────────────────────────────────────────────────────
   mission_start(ctx, evt) {
-    ctx.state.startMission(evt.missionId, evt.unit, evt.questName);
+    ctx.state.startMission(
+      evt.missionId,
+      evt.unit,
+      evt.questName,
+      ctx.state.getUnit(evt.unit)?.cityId,
+    );
     ctx.logEvent(`▶ ${evt.questName}`, 'info');
   },
 
@@ -221,7 +224,6 @@ const HANDLERS: HandlerByType = {
   // ─── Chat & logs ─────────────────────────────────────────────────────
   chat_chunk(ctx, evt) {
     ctx.appendChatChunk(evt.unit, evt.text);
-    ctx.terminalPanel.write(`[${evt.unit}] ${evt.text}`);
   },
 
   log(ctx, evt) {
@@ -292,6 +294,10 @@ const HANDLERS: HandlerByType = {
   },
 
   // ─── Approvals ──────────────────────────────────────────────────────
+  herdr_launch() {
+    // The window reconciles launches with the authoritative HTTP snapshot.
+  },
+
   waiting_approval(ctx, evt) {
     // Auto-approve execute_agent (chat) when the setting is on — user
     // already expressed intent by typing and sending the message.

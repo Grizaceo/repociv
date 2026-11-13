@@ -5,6 +5,101 @@
 
 ---
 
+## 2026-11-04
+
+- Flujo probado: checklist del 2026-11-01, ítem 1 (click derecho mueve).
+- Qué sí funciona: click derecho mueve unidades a casillas **sin** ciudad.
+- Fricción encontrada: en casillas **con** ciudad el click derecho abría el
+  menú contextual ("Inspeccionar…") en vez de mover — la orden de movimiento
+  quedaba tragada por el menú.
+- Decisión tomada (owner): el menú de ciudad solo se despliega cuando la
+  unidad seleccionada **ya está parada** en esa ciudad; click derecho a una
+  ciudad no alcanzada = orden de movimiento normal. El ítem "Enviar X aquí"
+  del menú quedó obsoleto (la unidad ya está ahí) y se retiró; para mandar
+  misión: mover → llegar → click derecho → menú.
+- Fix: `src/renderer.ts` (gate `selectedHere` en el handler `contextmenu`) +
+  `src/spatialDirectives.ts`; 3 tests nuevos en `src/renderer.test.ts`.
+- Pendiente de re-verificación en la app viva antes de tachar el ítem 1.
+
+### Ítem 2 — "Enviar misión" despacha, pero el agente ignora que RepoCiv existe
+
+- Flujo probado: checklist del 2026-11-01, ítem 2 (misión real desde el menú).
+- Qué sí funciona: la misión se despacha y el agente responde.
+- Fricción encontrada: el agente responde **a ciegas** — no sabe que corre
+  dentro de RepoCiv ni que el bridge está vivo (pidió "levantar el servidor"
+  siendo que el bridge es quien lo lanzó), e inventa rutas/endpoints.
+- Causa raíz: el `spatial_context_block` solo decía ciudad/cwd/raíz; nada del
+  sistema que lo ejecuta. Y `REPOCIV_TOKEN` era redactado del env del
+  adaptador, así que ni siquiera podía llamar a la API si lo intentaba.
+- Fix: `server/agent_paths.py` — `repociv_runtime_block()` añade al prompt:
+  qué es RepoCiv, que el bridge está vivo, su URL y GETs de lectura
+  (`/api/repos`, `/api/pending-work`, …) + la regla de auth.
+  `server/agent_runner.py` — `_agent_spawn_env()` conserva `REPOCIV_TOKEN`
+  e inyecta `REPOCIV_BRIDGE_URL` en los 6 spawns de adaptadores (claude,
+  codex, cursor, openclaw, opencode, hermes-cli). El resto de secretos sigue
+  redactado.
+- Pendiente de re-verificación en la app viva antes de tachar el ítem 2.
+
+### Ítem 3 — el mapa solo mostraba repos de LexO-Alpha (muestra mala para bioma)
+
+- Flujo probado: ítem 3 del checklist (bioma por actividad) — imposible de
+  evaluar con una muestra de un solo corpus legal.
+- Fricción encontrada: el mapa mostraba solo los ~40 repos de
+  `lexo-alpha/_legal_repos`; el owner lleva días trabajando en `ACTIVE` y los
+  labs, que no aparecían.
+- Causa raíz, tres capas:
+  1. `generateWorld` llamaba `/api/repos` (solo el root activo) aunque el
+     bridge ya expone `/api/repos/all-roots` (unión de raíces registradas).
+  2. `ACTIVE` era el root activo pero con **0 seleccionados**; la unión de
+     selecciones la ganaban los 40 paths de LexO.
+  3. Latente: `fetchScannedRepos`/`fetchSelectedRepos` casteaban el body
+     `{repos: [...]}` a array — world-gen sobrevivía solo por el fallback.
+- Fix código: `generateWorld` consume `/api/repos/all-roots`; unwrap
+  `data.repos` (tolerante a array plano) en los 3 fetchers + mismo bug en
+  `constructionPanel`; `City.rootPath` propagado desde el scan; el editor y
+  el flujo "agregar repo" listan todas las raíces.
+- Fix datos (bridge vivo): root `LABS` registrado (17 repos), `ACTIVE`
+  seleccionado completo (62), selección de `demo-workspace` limpiada,
+  `workspace/repos` (legacy, 6) queda fuera por decisión del owner; los 40 de
+  LexO se conservan. Unión efectiva: **119 ciudades**.
+- Naciones auto por raíz: `applyNationsToWorld` crea bajo demanda una nación
+  por `rootPath` (id determinístico `nation-root-<hash>`, nombre del basename:
+  ACTIVE / LABS / Legal Repos). Asignación manual siempre gana; borrar una
+  auto-nación la suprime para siempre (`suppressedAutoRoots`). Ciudades
+  fantasma/manuales sin `rootPath` quedan sin nación. Caveat alfa: "sin
+  nación" por ciudad no es expresable — quitar la asignación re-activa la
+  auto-nación de su raíz.
+- Pendiente: re-verificar en la app viva que el bioma se lee distinto entre
+  ACTIVE/LABS/LexO y tachar el ítem 3.
+
+---
+
+## 2026-11-01 — superficie a ejercer (setup de sesión)
+
+> Preparación de la sesión (hecha por Devin, no es una entrada de uso):
+> se mergeó `refactor/lean-shim` (6 commits) y `feat/mcp-kanban` (1 commit) a
+> `feat/herdr-live-cli`; `scripts/check.sh` quedó verde y el e2e en 100/104
+> (2 skips opt-in; el único fallo real era un spec desactualizado — el toggle
+> de render vive en `F2`, no en `3`). El servicio `repociv.service` fue
+> reiniciado y sirve este código. Pendiente de **tu** mirada:
+>
+> - [ ] **Click derecho mueve** unidad/ciudad en el mapa (`1be4bb2`).
+> - [ ] **'Enviar misión' despacha de verdad** desde el menú contextual.
+> - [ ] **Bioma por actividad**: el lenguaje/bioma de una ciudad cambia con
+>   `lastCommitDays` (`c98dba7`) — ¿se nota y se entiende?
+> - [ ] **kTokens por ciudad** en el HUD: producción desde el ledger (`2bdd569`).
+> - [ ] **Hotkeys**: dígitos `1-9` ahora seleccionan slots del dock de sesiones;
+>   el toggle 2D↔3D es `F2`. `Ctrl+C` nunca pisa un copy con selección.
+> - [ ] **Editor de mapa `K` + pestaña Naciones** (de la pila unreleased).
+> - [ ] **Ciudadela texture-v004**: mirada humana pendiente — revisar las 2
+>   ventanas izquierdas tapadas en la vista 3D.
+> - [ ] **MCP kanban** (`be22333`): tools `kanban_boards`/`kanban_board`/
+>   `kanban_board_create` disponibles para Claude/Codex/Cursor por stdio.
+>
+> Anota abajo lo que encuentres.
+
+---
+
 ## 2026-09-13
 
 - Flujo probado: pasada de dogfooding/QA (Fase 4 del audit) sobre la app viva

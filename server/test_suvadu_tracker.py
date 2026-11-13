@@ -667,7 +667,7 @@ def test_config_from_env(monkeypatch):
 
 def test_external_agents_route_registered():
     from server.routes import registry
-    from server.routes.core import get_external_agents
+    from server.routes.external_agents import get_external_agents
 
     assert registry.GET_EXACT["/api/external-agents"] is get_external_agents
     status, body = get_external_agents({"params": {}})
@@ -724,10 +724,10 @@ def test_resume_of_a_live_session_offers_no_command(repos):
 
 
 def test_resume_route_is_registered(repos):
-    from server import http_routes
-    from server.routes.core import get_external_agent_resume
+    from server import bridge
+    from server.routes.external_agents import get_external_agent_resume
 
-    assert http_routes.get_external_agent_resume is get_external_agent_resume
+    assert bridge.get_external_agent_resume is get_external_agent_resume
     status, body = get_external_agent_resume({"session_id": "claude-nothing"})
     # No tracker running in this process: fail soft, never 500.
     assert status in (404, 503) and "error" in body
@@ -772,10 +772,10 @@ def test_reply_refuses_a_live_session(repos, monkeypatch):
 
 
 def test_reply_route_asks_policy_first(monkeypatch):
-    from server import http_routes
-    from server.routes.core import post_external_agent_reply
+    from server import bridge
+    from server.routes.external_agents import post_external_agent_reply
 
-    assert http_routes.post_external_agent_reply is post_external_agent_reply
+    assert bridge.post_external_agent_reply is post_external_agent_reply
     # Default policy for external_reply mirrors the chat flow: the send is the
     # approval, so it reaches the tracker (absent here → 503, never 500).
     status, body = post_external_agent_reply({"text": "hola"}, {"session_id": "claude-x"})
@@ -816,6 +816,41 @@ def test_chat_whole_session_when_it_fits(repos):
     assert [m["role"] for m in body["messages"]] == ["user", "assistant"] * 3
     assert body["messages"][1]["truncated"] is True
     assert body["hasMore"] is False
+
+
+def test_claude_chat_reads_native_transcript_without_suv(tmp_path):
+    native = "abcdef12-3456"
+    path = tmp_path / ".claude" / "projects" / "x" / f"{native}.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({
+        "type": "user", "message": {"content": "native prompt"},
+        "timestamp": "2025-01-02T03:04:05Z",
+    }) + "\n")
+    suv = FakeSuv()
+    source = st.SuvaduSource(suv, home=str(tmp_path))
+    obs = st.parse_sessions(_sessions_json(_session(native)))[0]
+    chat = source.chat(obs, limit=10)
+    assert [m["text"] for m in chat["messages"]] == ["native prompt"]
+    assert not suv.calls
+
+
+def test_non_claude_chat_still_uses_suv(tmp_path):
+    suv = FakeSuv()
+    suv.events["codex-abcdef12"] = _events(1)
+    source = st.SuvaduSource(suv, home=str(tmp_path))
+    obs = st.parse_sessions(_sessions_json(_session("abcdef12", agent="codex")))[0]
+    chat = source.chat(obs, limit=10)
+    assert [m["text"] for m in chat["messages"]] == ["prompt 0", "answer 0 <b>"]
+    assert suv.calls
+
+
+def test_claude_missing_transcript_falls_back_to_suv(tmp_path):
+    suv = FakeSuv()
+    suv.events["claude-abcdef12"] = _events(1)
+    source = st.SuvaduSource(suv, home=str(tmp_path))
+    obs = st.parse_sessions(_sessions_json(_session("abcdef12")))[0]
+    assert [m["text"] for m in source.chat(obs, limit=10)["messages"]] == ["prompt 0", "answer 0 <b>"]
+    assert suv.calls
 
 
 def test_chat_unknown_or_not_imported(repos):
@@ -864,7 +899,7 @@ def test_transcript_path_validation(tmp_path):
 
 def test_chat_routes():
     from server.routes import registry
-    from server.routes.core import get_external_agent_chat, get_external_agent_sessions
+    from server.routes.external_agents import get_external_agent_chat, get_external_agent_sessions
 
     assert registry.GET_EXACT["/api/external-agents/sessions"] is get_external_agent_sessions
     assert get_external_agent_sessions({"params": {}})[0] == 200

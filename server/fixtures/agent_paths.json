@@ -471,7 +471,7 @@
       "events": []
     },
     "spatial-0": {
-      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** ``\n- **Ruta de trabajo:** NO resuelta: no existe `$FIXTURE/repos con espacios/`. Alinea el nombre de la carpeta con `city_id` o crea el clone ahi.\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/repos con espacios/`\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n",
+      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** ``\n- **Ruta de trabajo:** NO resuelta: no existe `$FIXTURE/repos con espacios/`. Alinea el nombre de la carpeta con `city_id` o crea el clone ahi.\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/repos con espacios/`\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n- **RepoCiv (sistema que ejecuta esta misión):** dashboard local estilo Civilization que coordina agentes sobre los repos del workspace — esta misión corre dentro de él, sobre una de sus ciudades.\n- **Bridge API (vivo):** `http://127.0.0.1:5274`. GETs de solo lectura: `/health`, `/api/repos`, `/api/repos/selected`, `/api/pending-work`, `/agents`, `/missions` (ej.: `curl -s http://127.0.0.1:5274/api/repos/selected`).\n- **Auth del bridge:** modo dev loopback sin token: no se exige auth.\n",
       "events": [
         [
           "repos-root"
@@ -479,7 +479,7 @@
       ]
     },
     "spatial-1": {
-      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** ` main `\n- **Ruta de trabajo:** NO resuelta: no existe `$FIXTURE/repos con espacios/ main `. Alinea el nombre de la carpeta con `city_id` o crea el clone ahi.\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/repos con espacios/ main `\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n",
+      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** ` main `\n- **Ruta de trabajo:** NO resuelta: no existe `$FIXTURE/repos con espacios/ main `. Alinea el nombre de la carpeta con `city_id` o crea el clone ahi.\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/repos con espacios/ main `\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n- **RepoCiv (sistema que ejecuta esta misión):** dashboard local estilo Civilization que coordina agentes sobre los repos del workspace — esta misión corre dentro de él, sobre una de sus ciudades.\n- **Bridge API (vivo):** `http://127.0.0.1:5274`. GETs de solo lectura: `/health`, `/api/repos`, `/api/repos/selected`, `/api/pending-work`, `/agents`, `/missions` (ej.: `curl -s http://127.0.0.1:5274/api/repos/selected`).\n- **Auth del bridge:** modo dev loopback sin token: no se exige auth.\n",
       "events": [
         [
           "repos-root"
@@ -487,7 +487,7 @@
       ]
     },
     "spatial-2": {
-      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** `CARCOSA`\n- **Ruta de trabajo (cwd del adaptador):** `$FIXTURE/repo`\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/repo`\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n",
+      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** `CARCOSA`\n- **Ruta de trabajo (cwd del adaptador):** `$FIXTURE/repo`\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/repo`\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n- **RepoCiv (sistema que ejecuta esta misión):** dashboard local estilo Civilization que coordina agentes sobre los repos del workspace — esta misión corre dentro de él, sobre una de sus ciudades.\n- **Bridge API (vivo):** `http://127.0.0.1:5274`. GETs de solo lectura: `/health`, `/api/repos`, `/api/repos/selected`, `/api/pending-work`, `/agents`, `/missions` (ej.: `curl -s http://127.0.0.1:5274/api/repos/selected`).\n- **Auth del bridge:** modo dev loopback sin token: no se exige auth.\n",
       "events": [
         [
           "repos-root"
@@ -495,7 +495,7 @@
       ]
     },
     "spatial-3": {
-      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** `ciudad ñ`\n- **Ruta de trabajo (cwd del adaptador):** `$FIXTURE/outside`\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/outside`\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n",
+      "result": "\n\n## Contexto espacial RepoCiv (fuente de verdad)\n- **Ciudad / target (`city_id`):** `ciudad ñ`\n- **Ruta de trabajo (cwd del adaptador):** `$FIXTURE/outside`\n- **Raiz de repos (`REPOCIV_MAP_ROOT` / `REPOCIV_REPOS_ROOT` / `WORKSPACE_ROOT`):** `$FIXTURE/repos con espacios`\n- **Ruta esperada para este target:** `$FIXTURE/outside`\n- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. No uses historial, archivos ni estado de otras ciudades.\n- **RepoCiv (sistema que ejecuta esta misión):** dashboard local estilo Civilization que coordina agentes sobre los repos del workspace — esta misión corre dentro de él, sobre una de sus ciudades.\n- **Bridge API (vivo):** `http://127.0.0.1:5274`. GETs de solo lectura: `/health`, `/api/repos`, `/api/repos/selected`, `/api/pending-work`, `/agents`, `/missions` (ej.: `curl -s http://127.0.0.1:5274/api/repos/selected`).\n- **Auth del bridge:** modo dev loopback sin token: no se exige auth.\n",
       "events": [
         [
           "repos-root"

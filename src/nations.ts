@@ -12,10 +12,10 @@
 
 import type { City, Nation, Unit, World } from './types.ts';
 
-export const NATION_STORE_KEY = 'repociv:nations:v1';
+const NATION_STORE_KEY = 'repociv:nations:v1';
 
 /** Editorial flag palette — heraldic hues that read on the golden-hour terrain. */
-export const NATION_PALETTE: string[] = [
+const NATION_PALETTE: string[] = [
   '#4a70b8', // azul heráldico
   '#c74d47', // rojo óxido
   '#3d948c', // verdemar
@@ -31,8 +31,10 @@ export const NATION_PALETTE: string[] = [
 export interface NationStore {
   version: 1;
   nations: Nation[];
-  /** cityKey → nationId. Cities without an entry are unaligned. */
+  /** cityKey → nationId. Cities without an entry take their root's auto-nation. */
   assignments: Record<string, string>;
+  /** Map roots whose auto-nation the user deleted; they stay deleted. */
+  suppressedAutoRoots?: string[];
 }
 
 const EMPTY_STORE: NationStore = { version: 1, nations: [], assignments: {} };
@@ -106,7 +108,10 @@ function parseStore(raw: string | null): NationStore {
           assignments[key] = value;
       }
     }
-    return { version: 1, nations, assignments };
+    const suppressedAutoRoots = Array.isArray(parsed.suppressedAutoRoots)
+      ? parsed.suppressedAutoRoots.filter((x): x is string => typeof x === 'string')
+      : undefined;
+    return { version: 1, nations, assignments, suppressedAutoRoots };
   } catch {
     return { ...EMPTY_STORE, assignments: {}, nations: [] };
   }
@@ -125,11 +130,7 @@ export function getNationStore(): NationStore {
   return _cache;
 }
 
-export function loadNationStore(): NationStore {
-  return getNationStore();
-}
-
-export function saveNationStore(store: NationStore): void {
+function saveNationStore(store: NationStore): void {
   _cache = store;
   if (!canUseLocalStorage()) return;
   window.localStorage.setItem(NATION_STORE_KEY, JSON.stringify(store));
@@ -147,7 +148,7 @@ function persist(): NationStore {
 }
 
 /** Next free flag color for a new nation, skipping colors already in use. */
-export function nextNationColor(existing: Nation[] = getNationStore().nations): string {
+function nextNationColor(existing: Nation[] = getNationStore().nations): string {
   const used = new Set(existing.map((n) => n.color.toLowerCase()));
   for (const color of NATION_PALETTE) {
     if (!used.has(color.toLowerCase())) return color;
@@ -184,9 +185,13 @@ export function deleteNation(id: string): boolean {
   const store = getNationStore();
   const idx = store.nations.findIndex((n) => n.id === id);
   if (idx === -1) return false;
-  store.nations.splice(idx, 1);
+  const [nation] = store.nations.splice(idx, 1);
   for (const [key, value] of Object.entries(store.assignments)) {
     if (value === id) delete store.assignments[key];
+  }
+  // A deleted auto-nation must not resurrect on the next world apply.
+  if (nation?.auto && nation.rootPath) {
+    store.suppressedAutoRoots = [...(store.suppressedAutoRoots ?? []), nation.rootPath];
   }
   persist();
   return true;
@@ -204,7 +209,7 @@ export function assignCityToNation(key: string, nationId: string | null): void {
   persist();
 }
 
-export function nationById(id: string | undefined): Nation | null {
+function nationById(id: string | undefined): Nation | null {
   if (!id) return null;
   return getNationStore().nations.find((n) => n.id === id) ?? null;
 }
@@ -239,30 +244,81 @@ export function nationForUnit(
   return city ? nationForCity(city) : null;
 }
 
+// ─── Auto-nations from map roots ────────────────────────────────────────────
+// Each registered map root (ACTIVE, LABS, a profile's repo collection…) is a
+// natural nation: its cities share provenance and an owner. Cities get the
+// root's nation by default; an explicit assignment always wins, so the layer
+// stays editable from the Nations tab / map editor.
+
+/** Deterministic id per root: stable across reloads, collision-safe per path. */
+function autoNationId(rootPath: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < rootPath.length; i++) {
+    h ^= rootPath.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `nation-root-${(h >>> 0).toString(36)}`;
+}
+
+/** Display name: prettified basename (`_legal_repos` → `Legal Repos`). */
+function autoNationName(rootPath: string): string {
+  const base = rootPath.replace(/\/+$/, '').split('/').pop() ?? rootPath;
+  const cleaned = base
+    .replace(/^[_.]+/, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  if (!cleaned) return 'Nación';
+  return cleaned
+    .split(' ')
+    .map((word) => (word === word.toUpperCase() ? word : word[0]!.toUpperCase() + word.slice(1)))
+    .join(' ');
+}
+
+/** The auto-nation for a root, creating it if needed. Null when suppressed. */
+function rootNation(
+  store: NationStore,
+  rootPath: string,
+): { nation: Nation | null; created: boolean } {
+  if (store.suppressedAutoRoots?.includes(rootPath)) return { nation: null, created: false };
+  const existing =
+    store.nations.find((n) => n.auto && n.rootPath === rootPath) ??
+    store.nations.find((n) => n.id === autoNationId(rootPath));
+  if (existing) return { nation: existing, created: false };
+  const nation: Nation = {
+    id: autoNationId(rootPath),
+    name: autoNationName(rootPath),
+    color: nextNationColor(store.nations),
+    createdAt: Date.now(),
+    auto: true,
+    rootPath,
+  };
+  store.nations.push(nation);
+  return { nation, created: true };
+}
+
 /**
  * Re-apply the stored nation layer onto a freshly generated world.
  * Called right after `generateWorld()` and whenever the layer changes.
+ * Explicit assignments win; cities under a map root get its auto-nation.
  */
 export function applyNationsToWorld(world: World): void {
   const store = getNationStore();
+  let dirty = false;
   for (const city of world.cities) {
     const assigned = store.assignments[cityKey(city)];
     if (assigned && store.nations.some((n) => n.id === assigned)) {
       city.nationId = assigned;
+      continue;
+    }
+    const { nation, created } = city.rootPath
+      ? rootNation(store, city.rootPath)
+      : { nation: null, created: false };
+    dirty ||= created;
+    if (nation) {
+      city.nationId = nation.id;
     } else {
       delete city.nationId;
     }
   }
-}
-
-/** Cities grouped by nation id. Cities without a nation land under `null`. */
-export function citiesByNation(world: World): Map<string | null, City[]> {
-  const grouped = new Map<string | null, City[]>();
-  for (const city of world.cities) {
-    const key = city.nationId ?? null;
-    const list = grouped.get(key) ?? [];
-    list.push(city);
-    grouped.set(key, list);
-  }
-  return grouped;
+  if (dirty) persist();
 }
