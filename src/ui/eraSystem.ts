@@ -35,7 +35,7 @@ const ERAS: EraDefinition[] = [
   },
 ];
 
-export function getCurrentEraIndex(metrics: {
+function getCurrentEraIndex(metrics: {
   cityCount: number;
   missionCount: number;
   distinctAgentTypes: number;
@@ -54,7 +54,7 @@ export function getCurrentEraIndex(metrics: {
   return 0;
 }
 
-export function getEraLabel(index: number): string {
+function getEraLabel(index: number): string {
   return ERAS[Math.min(index, ERAS.length - 1)]?.label ?? 'ERA I — FUNDACIÓN';
 }
 

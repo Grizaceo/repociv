@@ -75,7 +75,7 @@ describe('LocalWorldManager — unit activity', () => {
     mgr.noteUnitActivity('MAIN', 'bash');
     vi.advanceTimersByTime(ACTIVITY_TTL_MS - 100);
     mgr.tick(16);
-    expect(mgr.getLocalUnit('MAIN')!.activity).toBeDefined();
+    expect(mgr.getLocalUnit('MAIN')!.activity?.toolName).toBe('bash');
   });
 
   it('clears the activity once the TTL elapses', () => {

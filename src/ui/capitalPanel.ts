@@ -2,7 +2,6 @@
 import { getAnalytics, getPanelUsageReport, refreshBridgeAnalytics } from './analytics.ts';
 import { getStoredEraLabel } from './eraSystem.ts';
 import { mountGacetaWidget } from './gacetaWidget.ts';
-import { openWonderVignette } from './wonderVignette.ts';
 import { listWonders, getWonder, ensureWondersLoaded } from '../wonders/manifest.ts';
 import type { WonderManifest } from '../wonders/types.ts';
 import { renderCapabilityBadge, renderCapabilityPanel } from '../wonders/wonderBadges.ts';
@@ -188,7 +187,7 @@ function _renderWonderTab(container: HTMLElement, m: WonderManifest) {
     </div>
   `;
   container.querySelector<HTMLElement>('[data-act="open"]')!.addEventListener('click', () => {
-    openWonderVignette(m);
+    void import('./wonderVignette.ts').then((v) => v.openWonderVignette(m));
   });
   const launchBtn = container.querySelector<HTMLElement>('[data-act="launch"]');
   launchBtn?.addEventListener('click', () => void _launchFromTab(m, container));

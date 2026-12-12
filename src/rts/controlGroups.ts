@@ -5,7 +5,7 @@
 // Groups store ids, not Unit objects, so a group survives reloads (persisted
 // to localStorage) and simply skips members that are not on the map right now.
 
-export const GROUP_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+const GROUP_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 export type GroupSlot = (typeof GROUP_SLOTS)[number];
 
 const STORAGE_KEY = 'repociv.rts.groups.v1';

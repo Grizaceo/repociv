@@ -48,6 +48,7 @@ import { heroBarRoster } from '../heroBarUnits.ts';
 import { activeSessionDock, visibleSessionDock } from '../agentDock.ts';
 import { externalSessionSnapshot } from '../externalSessionDirectory.ts';
 import { trackHotkey, trackPanelOpen } from '../analytics.ts';
+import { toggleLayer } from '../../layers.ts';
 import { isPickerOpen } from '../chat/slashPicker.ts';
 import { isCommandPaletteOpen } from '../commandPalette.ts';
 import { sharedIdleFinder } from '../idleAgentFinder.ts';
@@ -343,6 +344,11 @@ export function wireHotkeys(
         togglePriorityPanel(state.getMissionQueue(), (missionId) => {
           state.dispatchMissionById(missionId);
         });
+        break;
+      case 'h':
+        if (e.ctrlKey || e.altKey || e.metaKey) break;
+        trackHotkey('H:ops-layer');
+        toggleLayer('ops');
         break;
       case 'j':
         trackHotkey('J:task-assign');

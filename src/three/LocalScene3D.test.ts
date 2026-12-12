@@ -6,6 +6,8 @@ import type { LocalWorld, LocalTile, LocalUnit, LocalNpc } from '../types.ts';
 // ─── Mock WebGLRenderer ───────────────────────────────────────────────────
 // three's WebGLRenderer needs a real WebGL context. We mock just that class
 // and re-export the rest of three untouched.
+const draws = vi.hoisted(() => ({ count: 0 }));
+
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three')>();
   class FakeWebGLRenderer {
@@ -25,7 +27,9 @@ vi.mock('three', async (importOriginal) => {
     setPixelRatio() {}
     setClearColor() {}
     setSize() {}
-    render() {}
+    render() {
+      draws.count++;
+    }
     dispose() {}
   }
   return { ...actual, WebGLRenderer: FakeWebGLRenderer };
@@ -118,17 +122,19 @@ describe('LocalScene3D', () => {
     scene.dispose();
   });
 
-  it('setWorld stores world without crashing', async () => {
+  it('setWorld + active draws a frame', async () => {
     const scene = await makeScene();
     const world = makeWorld(4, 3);
     scene.setWorld(world);
     scene.setActive(true);
+    const before = draws.count;
     scene.render({ x: 0, y: 0, zoom: 1, cx: 100, cy: 100 }, [], [], {
       dt: 0.016,
       workbenchLabelOverlay: false,
       powerOverlay: false,
       temperatureOverlay: false,
     });
+    expect(draws.count).toBe(before + 1);
     scene.dispose();
   });
 
@@ -137,24 +143,28 @@ describe('LocalScene3D', () => {
     const world = makeWorld();
     scene.setWorld(world);
     // not active — render should silently return
+    const before = draws.count;
     scene.render({ x: 0, y: 0, zoom: 1, cx: 50, cy: 50 }, [], [], {
       dt: 0.016,
       workbenchLabelOverlay: false,
       powerOverlay: false,
       temperatureOverlay: false,
     });
+    expect(draws.count).toBe(before);
     scene.dispose();
   });
 
   it('render is a no-op without world', async () => {
     const scene = await makeScene();
     scene.setActive(true);
+    const before = draws.count;
     scene.render({ x: 0, y: 0, zoom: 1, cx: 50, cy: 50 }, [], [], {
       dt: 0.016,
       workbenchLabelOverlay: false,
       powerOverlay: false,
       temperatureOverlay: false,
     });
+    expect(draws.count).toBe(before);
     scene.dispose();
   });
 
@@ -175,13 +185,6 @@ describe('LocalScene3D', () => {
     expect(scene.callbacks.onDragAssign).toBeNull();
     expect(scene.callbacks.onZonePainted).toBeNull();
     expect(scene.callbacks.onRequestExit).toBeNull();
-    scene.dispose();
-  });
-
-  it('callbacks can be set', async () => {
-    const scene = await makeScene();
-    scene.callbacks.onTileClick = () => {};
-    expect(scene.callbacks.onTileClick).toBeDefined();
     scene.dispose();
   });
 

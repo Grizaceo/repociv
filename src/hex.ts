@@ -211,3 +211,14 @@ export function spiralCoords(center: Axial, count: number): Axial[] {
   }
   return results;
 }
+
+// ─── Range: every hex within `radius` of `center` ──────────────────────────────────────────
+export function axialRange(center: Axial, radius: number): Axial[] {
+  const results: Axial[] = [];
+  for (let q = -radius; q <= radius; q++) {
+    for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++) {
+      results.push(axialAdd(center, { q, r }));
+    }
+  }
+  return results;
+}

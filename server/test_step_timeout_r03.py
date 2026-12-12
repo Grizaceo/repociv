@@ -153,8 +153,10 @@ def test_retry_step_never_overlaps_an_unresolved_attempt(monkeypatch):
 def test_every_agent_adapter_spawns_an_owned_sanitized_session():
     """Static contract: each adapter Popen leads its own session (stoppable
     without touching the bridge's group) and receives a sanitized env."""
-    tree = ast.parse(Path(_ar.__file__).read_text(encoding="utf-8"))
-    calls = [n for n in ast.walk(tree)
+    # The CLI harness runners live in harness_runners.py (split out of agent_runner).
+    sources = [Path(_ar.__file__), Path(_ar.__file__).with_name("harness_runners.py")]
+    calls = [n for src in sources
+             for n in ast.walk(ast.parse(src.read_text(encoding="utf-8")))
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
              and n.func.attr == "Popen"]
     assert len(calls) >= 6
