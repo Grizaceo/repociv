@@ -6,6 +6,40 @@ sin curl-ear el bridge directamente.
 
 ## Instalación rápida
 
+### Conectar tu CLI agéntico (sin editar archivos a mano)
+
+La forma fácil: abre **⚙ Configuración Imperial → Conexiones — CLIs agénticos**.
+Cada CLI aparece en una fila con su estado (Conectado, Desactualizado,
+Detectado, No instalado, Config ilegible) y un solo botón. RepoCiv escribe la
+entrada `repociv` en el archivo de configuración de ese CLI, guarda antes un
+respaldo `<archivo>.repociv-bak-<fecha>` junto al original y nunca duplica la
+entrada. Reinicia el CLI para que la vea.
+
+Desde la consola hace lo mismo:
+
+```bash
+npm run connect                       # estado de todos
+npm run connect -- --client codex     # conectar uno
+npm run connect -- --all              # conectar los detectados
+npm run connect -- --client codex --disconnect
+```
+
+| CLI         | Archivo                                                 | Clave                   |
+| ----------- | ------------------------------------------------------- | ----------------------- |
+| Claude Code | `~/.claude.json`                                        | `mcpServers`            |
+| Codex CLI   | `~/.codex/config.toml` (`$CODEX_HOME`)                  | `[mcp_servers.repociv]` |
+| Gemini CLI  | `~/.gemini/settings.json`                               | `mcpServers`            |
+| opencode    | `~/.config/opencode/opencode.json` (`$XDG_CONFIG_HOME`) | `mcp`                   |
+| Cursor      | `~/.cursor/mcp.json`                                    | `mcpServers`            |
+| Copilot CLI | `~/.copilot/mcp-config.json` (`$COPILOT_HOME`)          | `mcpServers`            |
+
+La entrada solo lleva `BRIDGE_PORT`; el token nunca se copia a la
+configuración de otro programa. Si un archivo no se puede leer, RepoCiv no lo
+toca y lo muestra como "Config ilegible". Si Codex ya tiene `repociv` escrito
+en línea (`mcp_servers.repociv = {...}`), hay que quitarlo a mano una vez.
+
+### Manual
+
 ```bash
 # 1. Asegúrate de que el venv tiene las dependencias
 source .venv/bin/activate && pip install -r requirements.txt
