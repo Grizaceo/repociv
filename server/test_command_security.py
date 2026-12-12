@@ -257,3 +257,13 @@ def test_repo_less_main_never_falls_back_to_cli(monkeypatch):
     )
     assert ok is False
     assert output == "gateway unavailable"
+
+
+def test_command_target_and_payload_size_limits():
+    """Oversized targets / payloads are refused before any policy or dispatch."""
+    from server.command_schema import _MAX_STRING_LEN, CommandValidationError
+
+    ok = validate_command({"type": "unit_command", "target": "x" * _MAX_STRING_LEN, "payload": {}})
+    assert len(ok.target) == _MAX_STRING_LEN
+    with pytest.raises(CommandValidationError, match="target exceeds max length"):
+        validate_command({"type": "unit_command", "target": "x" * (_MAX_STRING_LEN + 1), "payload": {}})

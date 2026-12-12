@@ -185,3 +185,27 @@ def test_real_unselected_path_still_rejected(monkeypatch):
     # /tmp is never a selected repo
     out = rrs.resolve_selected_repo("ignored", "/tmp/anything-not-selected")
     assert out is None
+
+
+@pytest.mark.parametrize("name", ["..", "."])
+def test_dot_names_never_resolve_even_with_a_malformed_selection(tmp_path, monkeypatch, name):
+    """A selection entry ending in '/..' canonicalises to the map root itself;
+    looking it up by the bare name '..' must not hand back the whole root."""
+    (tmp_path / "CARCOSA").mkdir()
+    state_file = tmp_path / "state.json"
+    state_file.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "activeRoot": str(tmp_path),
+                "roots": {
+                    str(tmp_path): {
+                        "selectedRepoPaths": [str(tmp_path / "CARCOSA" / ".."), str(tmp_path / ".")]
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(rrs, "_state_file", lambda: state_file)
+    assert rrs.resolve_selected_repo(name) is None

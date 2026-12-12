@@ -74,3 +74,52 @@ def test_post_prefix_and_legacy_routes(call):
         {"ok": True},
     )
     assert {"type": "log", "msg": "Inspeccionando: Roma", "level": "info"} in call.sent
+
+
+def _raw(base: str, method: str, path: str, body: bytes = b"") -> bytes:
+    """Send one request on a raw socket and return every byte until close."""
+    import socket
+    from urllib.parse import urlsplit
+
+    host, port = urlsplit(base).hostname, urlsplit(base).port
+    head = (
+        f"{method} {path} HTTP/1.1\r\nHost: x\r\nX-RepoCiv-Token: {TOKEN}\r\n"
+        f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    ).encode()
+    with socket.create_connection((host, port), timeout=5) as s:
+        s.sendall(head + body)
+        chunks = []
+        while chunk := s.recv(65536):
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@pytest.mark.parametrize(
+    "method, path, body",
+    [
+        ("POST", "/api/profiles/nobody-xyz/identity", b'{"content": "x"}'),
+        ("POST", "/api/wonders/nope/stop", b"{}"),
+        ("POST", "/commands/abc/cancel", b"{}"),
+        ("POST", "/tasks/x/cancel", b"{}"),
+        ("POST", "/harnesses/nope/recovery-command", b"{}"),
+        ("POST", "/api/external-agents/bad%20id/reply", b"{}"),
+        ("POST", "/", b'{"type": "tile_inspected", "cityName": "Roma"}'),
+        ("GET", "/harnesses/nope", b""),
+        ("GET", "/tasks/x", b""),
+        ("GET", "/api/external-agents/bad%20id/chat", b""),
+        ("GET", "/api/graph-relations/evidence", b""),
+    ],
+)
+def test_each_prefix_route_writes_exactly_one_response(monkeypatch, method, path, body):
+    """A branch that answers but forgets to report it would fall through and
+    append a second (404) response to the same connection."""
+    monkeypatch.setattr(bridge, "REPOCIV_TOKEN", TOKEN)
+    monkeypatch.setattr(bridge, "_rate_buckets", {})
+    monkeypatch.setattr(bridge, "send_to_repociv", lambda event: None)
+    server, base = _start_test_server()
+    try:
+        raw = _raw(base, method, path, body)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert raw.count(b"HTTP/1.") == 1, raw[:600]
