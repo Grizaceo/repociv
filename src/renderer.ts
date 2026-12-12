@@ -16,7 +16,7 @@ import { UnitRenderer } from './unitRenderer.ts';
 import { MinimapRenderer } from './minimapRenderer.ts';
 import { openCapitalPanel } from './ui/capitalPanel.ts';
 import { hideUnitPanel } from './ui/panel.ts';
-import { isLayerVisible } from './layers.ts';
+import { isLayerVisible, subscribe as subscribeLayers } from './layers.ts';
 // LocalRenderer is lazy-loaded on first local-view entry to keep main bundle small.
 type LocalRendererType = import('./localRenderer.ts').LocalRenderer;
 import {
@@ -1512,6 +1512,7 @@ export class Renderer {
     window.addEventListener('keydown', poke('input'));
     window.addEventListener('resize', poke('resize'));
     this.state.subscribe(poke('state'));
+    subscribeLayers(poke('layers'));
   }
 
   start() {

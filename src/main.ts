@@ -66,6 +66,7 @@ import { nextSessionUnitId, spawnAcceptedSession } from './ui/hudWiring/spawn.ts
 import { buildAgentSessionCommand } from './ui/agentSessionStart.ts';
 import { bindChatAgentLocator } from './ui/chat/panel.ts';
 import { bindWorkingUnitsToGameState } from './ui/chat/state.ts';
+import { mountLayerToggle } from './ui/layerToggle.ts';
 import { agentLocation } from './ui/agentLocation.ts';
 import { subscribeExternalSessionDirectory } from './ui/externalSessionDirectory.ts';
 import { bindAgentAttentionStrip } from './ui/agentAttentionStrip.ts';
@@ -768,6 +769,8 @@ async function bootstrap() {
   });
   mountHudWindow(rtPanel.element);
   document.getElementById('btn-roundtablet')?.addEventListener('click', () => rtPanel.toggle());
+  const layersBtn = document.getElementById('btn-layers');
+  if (layersBtn) mountLayerToggle(layersBtn);
 
   // ─── Idle agent finder (Age of Empires pattern) ─────────────────────
   // Uses the shared singleton so the cycle index stays in sync with the
