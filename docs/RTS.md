@@ -82,6 +82,13 @@ de las últimas 100 alertas atendidas. El mismo número aparece al pie de la lis
 de alertas. Para comparar contra `main`, medir unos días de uso normal con la
 capa y anotar la mediana.
 
+## Hito 3: render incremental y lote de eventos
+
+- **`src/rts/framePacer.ts`**: decide frame a frame si hay que dibujar. Marca sucio por cambio de cámara, entrada (mouse, rueda, teclado), cambio de estado del juego, unidades en movimiento, arrastres, pings vivos y vista local (que siempre dibuja). Con todo quieto baja a ~10 fps para que las animaciones ambientales sigan respirando.
+- **Por defecto está en modo medición**: dibuja todos los frames como antes y solo cuenta los que habría saltado. Se activa con `?pacer=on` o `localStorage['repociv.pacer'] = 'on'`.
+- **`src/rts/eventBatcher.ts`**: los eventos que llegan por WebSocket/SSE se juntan por frame. Los flujos de progreso (fatiga, progreso de edificio y subagente, tool calls, trabajo de unidad) conservan solo el más nuevo de cada unidad o edificio; los eventos discretos (aprobaciones, misiones, fallos) nunca se fusionan. Sin `requestAnimationFrame` (tests, SSR) despacha en el acto.
+- En la consola: `__repocivRts.frames()` da frames dibujados, saltados y los que habría saltado; `__repocivRts.events()` da recibidos, despachados, fusionados y el lote más grande.
+
 ## Límites conocidos
 
 - Los anillos y placas de grupo se dibujan en el mapa 2D. En el modo WebGL se
@@ -89,3 +96,5 @@ capa y anotar la mediana.
 - `Alt+dígito` cambia de pestaña en Firefox y Chrome en Linux. Por eso existe
   `Shift+dígito`. En una ventana de app (`chromium --app=...`) `Alt` funciona.
 - La selección por caja no está: `Shift`+arrastrar ya es la directiva de área.
+- El pacer no conoce todas las animaciones ambientales (fuego, brillos, unidades trabajando): con `?pacer=on` se ven a ~10 fps cuando nada cambia. Por eso viene apagado hasta medirlo en uso real.
+- Sin prueba en navegador real desde la nube (no había Chromium disponible); falta una pasada manual o e2e.

@@ -32,11 +32,14 @@ import { dispatchBridgeEvent, type MessageContext } from './bridgeMessageHandler
 import { externalAgentEvents, fetchExternalAgents } from './externalAgents.ts';
 import { ownSessionEvents, fetchOwnSessions } from './ownSessions.ts';
 import { registerPoll, type PollUnregister } from './ui/pollScheduler.ts';
+import { EventBatcher } from './rts/eventBatcher.ts';
 
 const DEMO_INTERVAL_MS = 30_000;
 const OFFLINE_DEMO_THRESHOLD_MS = 10_000;
 
 export class BridgeEvents {
+  /** RTS hito 3: one frame of transport events, stale progress coalesced. */
+  readonly batcher = new EventBatcher((evt) => this.handleBridgeEvent(evt));
   private state: GameState;
   private stopHealthPoll: PollUnregister | null = null;
   private stopGpuPoll: PollUnregister | null = null;
@@ -132,7 +135,7 @@ export class BridgeEvents {
       logEvent(`Evento inválido descartado (${reason})`, 'warn');
       return;
     }
-    this.handleBridgeEvent(evt);
+    this.batcher.push(evt);
   }
 
   // ─── WebSocket transport (primary) ──────────────────────────────────────

@@ -21,6 +21,7 @@ import { findCityByRef } from '../externalAgents.ts';
 import { logEvent } from './hud.ts';
 import { mountRtsHud } from './rtsHud.ts';
 import { trackHotkey } from './analytics.ts';
+import type { BatcherStats } from '../rts/eventBatcher.ts';
 
 function safeStorage(): GroupStorage | null {
   try {
@@ -34,6 +35,7 @@ export function bindRts(
   state: GameState,
   renderer: Renderer,
   selectPrimary: (unit: Unit) => void,
+  batcherStats?: () => BatcherStats,
 ): RtsController {
   const groups = new ControlGroups(safeStorage());
   const selection = new MultiSelection();
@@ -91,6 +93,8 @@ export function bindRts(
     attention: () => alerts.attentionStats(),
     alerts: () => alerts.all(),
     groups: () => Object.fromEntries(groups.usedSlots().map((s) => [s, groups.get(s)])),
+    frames: () => renderer.pacer.stats(),
+    events: () => batcherStats?.() ?? null,
   };
   return rts;
 }

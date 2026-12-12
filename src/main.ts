@@ -1329,7 +1329,12 @@ async function bootstrap() {
   });
 
   bindAgentAttentionStrip(state);
-  bindRts(state, renderer, (unit) => selectHero(unit, renderer, state, bridge));
+  bindRts(
+    state,
+    renderer,
+    (unit) => selectHero(unit, renderer, state, bridge),
+    () => bridge.batcher.stats(),
+  );
 
   // Keep the unit panel in sync with state; external (Suvadu ext-*) selection
   // routes to the Agents panel instead of the mission composer.

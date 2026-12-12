@@ -67,6 +67,7 @@ import {
   resolveLocalScene3DEnabled,
 } from './three/renderMode.ts';
 import { terrainElevation } from './isoHex.ts';
+import { FramePacer, cameraSignature } from './rts/framePacer.ts';
 import {
   CAMERA_TILT,
   ORBIT_MMB_SENSITIVITY,
@@ -1413,7 +1414,62 @@ export class Renderer {
     this.cam.yaw = (this.cam.yaw ?? 0) + dyaw * ORBIT_YAW_SPEED * dt;
   }
 
+  /**
+   * Incremental render (RTS hito 3). In measure mode by default: every frame
+   * is still drawn, but the pacer counts the ones it would skip. `?pacer=on`
+   * (or localStorage `repociv.pacer=on`) turns skipping on.
+   */
+  readonly pacer = new FramePacer();
+  private lastCamSig = '';
+
+  private pacerDirtyCheck(now: number): void {
+    const sig = cameraSignature(this.cam);
+    if (sig !== this.lastCamSig) {
+      this.lastCamSig = sig;
+      this.pacer.markDirty('camera', now);
+    }
+    if (this.state.viewMode === 'local') {
+      this.pacer.markDirty('local', now);
+      return;
+    }
+    if (this.draggedUnit || this.draggedCity || this.areaStart) {
+      this.pacer.markDirty('drag', now);
+      return;
+    }
+    if (this.minimapR.hasLivePings(now)) {
+      this.pacer.markDirty('ping', now);
+      return;
+    }
+    for (const u of this.state.world.units) {
+      if (u.state === 'moving') {
+        this.pacer.markDirty('moving', now);
+        return;
+      }
+    }
+  }
+
+  private installPacerHooks(): void {
+    let mode: string | null;
+    try {
+      mode =
+        new URLSearchParams(window.location.search).get('pacer') ??
+        window.localStorage?.getItem('repociv.pacer') ??
+        null;
+    } catch {
+      mode = null;
+    }
+    this.pacer.enabled = mode === 'on';
+    const poke = (reason: string) => () => this.pacer.markDirty(reason, performance.now());
+    for (const evt of ['mousemove', 'mousedown', 'mouseup', 'wheel'] as const) {
+      this.canvas.addEventListener(evt, poke('input'), { passive: true });
+    }
+    window.addEventListener('keydown', poke('input'));
+    window.addEventListener('resize', poke('resize'));
+    this.state.subscribe(poke('state'));
+  }
+
   start() {
+    this.installPacerHooks();
     let lastTime = performance.now();
     const loop = (now: number) => {
       const frameStart = performance.now();
@@ -1426,6 +1482,11 @@ export class Renderer {
         this.animTime += dt;
       } else {
         this.animTime = this._frozenAnimTime;
+      }
+      this.pacerDirtyCheck(now);
+      if (!this.pacer.shouldRender(now)) {
+        this.rafId = requestAnimationFrame(loop);
+        return;
       }
       this.render();
       this.minimapR.draw(this.cam, this.canvas, this.fogEnabled);
