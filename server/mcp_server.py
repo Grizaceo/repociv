@@ -5,8 +5,8 @@ externos (Claude Code, Cursor, Codex CLI) operen el dashboard sin curl-ear
 el bridge directamente.
 
 Uso:
-    python -m server.mcp_server          # stdio (Claude Code / Cursor)
-    python server/mcp_server.py          # directo
+    python -m server.mcp_server          # stdio (Claude Code / Cursor), desde la raíz
+    python server/mcp_server.py          # directo, desde cualquier carpeta
 
 Registro en ~/.claude.json:
     {
@@ -24,12 +24,23 @@ import json
 import os
 from typing import Any
 
+import sys
+from pathlib import Path
+
 import httpx
 from mcp.server.fastmcp import FastMCP
 
 # ─── Env loader (delegates to server._env to keep one source of truth) ───────
 
-from ._env import load_dotenv as _load_dotenv
+# The documented launch is ``python <repo>/server/mcp_server.py`` (README,
+# docs/MCP.md). Run that way there is no parent package, so a relative import
+# failed before the server ever started. Put the repo root on sys.path and use
+# the absolute name, which works for both ``-m server.mcp_server`` and the
+# direct path.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from server._env import load_dotenv as _load_dotenv  # noqa: E402
 
 _load_dotenv()
 
@@ -128,9 +139,13 @@ def external_agents_list() -> Any:
 # ══════════════════════════════════════════════════════════════════════════════
 
 @mcp.tool(description=(
-    "[MUTATES] Envía un Command al bus de RepoCiv. "
-    "type: inspect_repo|read_file|run_tests|run_build|edit_file|create_branch|git_commit|delete_file|execute_agent|send_message. "
-    "risk: low|medium|high|destructive. Commands con risk=high o destructive van a /approvals primero."
+    "[MUTATES] Envía un Command al bus de RepoCiv (mismo camino que la interfaz). "
+    "type: inspect_repo|read_file|run_tests|run_build|quest_add|e2e_probe|unit_command|"
+    "execute_agent|edit_file|create_branch|git_commit|send_message|delete_file. "
+    "Para lanzar un agente: type=execute_agent, target=<ciudad>, payload={unit, city, mission, harness?}. "
+    "risk es opcional y solo puede SUBIR el riesgo propio del tipo, nunca bajarlo. "
+    "Si la respuesta trae status=waiting_approval, el comando espera en approvals_list "
+    "hasta approval_approve o approval_reject."
 ))
 def command_submit(
     type: str,
@@ -197,9 +212,33 @@ def pending_list() -> Any:
     return _get("/pending")
 
 
-@mcp.tool(description="[MUTATES] Crea una nueva tarea pendiente. priority: low|medium|high.")
+_PRIORITY_ALIASES = {
+    "low": "BAJA", "baja": "BAJA",
+    "medium": "MEDIA", "media": "MEDIA",
+    "high": "ALTA", "alta": "ALTA",
+}
+_STATE_ALIASES = {
+    "registrada": "🔵", "open": "🔵", "todo": "🔵",
+    "en_progreso": "🟡", "en progreso": "🟡", "in_progress": "🟡",
+    "operativo": "🟢", "done": "🟢", "hecho": "🟢",
+    "descartada": "🔴", "discarded": "🔴", "cancelled": "🔴",
+}
+
+
+def _priority(value: str) -> str:
+    """The bridge only knows ALTA/MEDIA/BAJA and silently turns anything else
+    into MEDIA, so "high" used to land as MEDIA. Translate before sending."""
+    return _PRIORITY_ALIASES.get(value.strip().lower(), value.strip().upper())
+
+
+def _state(value: str) -> str:
+    """The bridge stores states as 🔵 🟡 🟢 🔴 and rejects words with a 404."""
+    return _STATE_ALIASES.get(value.strip().lower(), value.strip())
+
+
+@mcp.tool(description="[MUTATES] Crea una nueva tarea pendiente. priority: low|medium|high (o baja|media|alta).")
 def pending_add(title: str, priority: str = "medium") -> Any:
-    return _post("/pending/add", {"title": title, "priority": priority})
+    return _post("/pending/add", {"title": title, "priority": _priority(priority)})
 
 
 @mcp.tool(description="[MUTATES] Marca una tarea pendiente como resuelta.")
@@ -218,15 +257,18 @@ def pending_edit(
     if title is not None:
         body["title"] = title
     if priority is not None:
-        body["priority"] = priority
+        body["priority"] = _priority(priority)
     if detail is not None:
         body["detail"] = detail
     return _post("/pending/edit", body)
 
 
-@mcp.tool(description="[MUTATES] Cambia el estado de una tarea pendiente (e.g. 'in_progress', 'blocked').")
+@mcp.tool(description=(
+    "[MUTATES] Cambia el estado de una tarea pendiente. state: registrada|en_progreso|operativo|descartada "
+    "(también open|in_progress|done|discarded, o el emoji 🔵 🟡 🟢 🔴)."
+))
 def pending_state(id: str, state: str) -> Any:
-    return _post("/pending/state", {"id": id, "state": state})
+    return _post("/pending/state", {"id": id, "state": _state(state)})
 
 
 @mcp.tool(description="[MUTATES] Elimina una tarea pendiente.")
