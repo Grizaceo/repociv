@@ -1,6 +1,5 @@
 // ─── RepoCiv — Renderer (orquestador) ────────────────────────────────────────
 import { type Axial, worldToAxial, axialToPixel, type Camera, screenToWorld } from './hex.ts';
-import { logger } from './logger.ts';
 import { type Unit, type Tile, type City, tileKey } from './types.ts';
 import type { MapEditorTool, Terrain } from './types.ts';
 import { type GameState } from './game.ts';
@@ -19,14 +18,9 @@ import { refreshCityList } from './ui/constructionPanel.ts';
 import { HEX_SIZE } from './constants.ts';
 import { pickOnHex, type StackOffset } from './unitStack.ts';
 import type { ScreenOverlayState } from './rendererScreen.ts';
-import {
-  type WorldRenderMode,
-  persistRenderMode,
-  loadThreeMapRenderer,
-  loadLocalScene3D,
-} from './three/renderMode.ts';
+import { type WorldRenderMode, loadLocalScene3D } from './three/renderMode.ts';
 import { terrainElevation } from './isoHex.ts';
-import { FramePacer, cameraSignature } from './rts/framePacer.ts';
+import { FramePacer } from './rts/framePacer.ts';
 import { CAMERA_TILT, ORBIT_YAW_SPEED } from './three/cameraOrbit.ts';
 import { setupRendererInput } from './renderer/input.ts';
 import { renderFrame } from './renderer/frame.ts';
@@ -42,6 +36,9 @@ import { handleRendererClick } from './renderer/click.ts';
 
 // 3D tile overlays live in renderer/threeOverlays.ts (lazy, no-ops until WebGL).
 import { threeOverlays } from './renderer/threeOverlays.ts';
+import { applyCameraFromUrl, applyKeyboardPan, focusOnWorldBounds } from './renderer/camera.ts';
+import { ensureRendererThreeMap, setRendererWorldMode } from './renderer/threeMap.ts';
+import { computeRendererLod, rendererPacerDirtyCheck } from './renderer/pacing.ts';
 
 type ThreeMapRendererType = import('./three/ThreeMapRenderer.ts').ThreeMapRenderer;
 type LocalScene3DType = import('./three/LocalScene3D.ts').LocalScene3D;
@@ -69,7 +66,7 @@ export class Renderer {
   worldRenderMode: WorldRenderMode = 'flat';
   animTime = 0;
   /** Non-null = animTime pinned (deterministic golden captures, ?freeze=). */
-  private _frozenAnimTime: number | null = null;
+  _frozenAnimTime: number | null = null;
   /** Delta time in seconds from the RAF loop, passed to 3D per-frame animations. */
   _dt = 0;
   /** Pan keys currently held (RTS-style continuous scroll). */
@@ -132,11 +129,11 @@ export class Renderer {
   private resizeObserver: ResizeObserver;
   hexR: HexRenderer;
   unitR: UnitRenderer;
-  private minimapR: MinimapRenderer;
+  minimapR: MinimapRenderer;
   localR: LocalRendererType | null = null; // Phase 6: RimWorld 2D view
   threeMap: ThreeMapRendererType | null = null;
-  private threeContainer: HTMLElement | null = null;
-  private threeLoadPromise: Promise<void> | null = null;
+  threeContainer: HTMLElement | null = null;
+  threeLoadPromise: Promise<void> | null = null;
   // Phase A: 3D local view
   localScene3D: LocalScene3DType | null = null;
   localScene3DLoadPromise: Promise<void> | null = null;
@@ -271,67 +268,15 @@ export class Renderer {
   }
 
   async setWorldRenderMode(mode: WorldRenderMode): Promise<void> {
-    if (mode === this.worldRenderMode && (mode !== 'webgl' || this.threeMap)) return;
-
-    if (mode === 'webgl') {
-      // Persist intent before the lazy Three.js import so hotkey 3 is
-      // observable immediately; revert to flat below if init fails.
-      persistRenderMode('webgl');
-      try {
-        await this.ensureThreeMap();
-      } catch (err) {
-        logger.error('[Renderer] WebGL init failed, falling back to flat', err);
-        mode = 'flat';
-      }
-      if (mode === 'webgl' && this.threeMap) {
-        this.worldRenderMode = 'webgl';
-        persistRenderMode('webgl');
-        this.threeMap.setActive(true);
-        this.threeMap.resize();
-        this.canvas.classList.add('webgl-overlay');
-        return;
-      }
-      mode = 'flat';
-    }
-
-    this.worldRenderMode = mode;
-    persistRenderMode(mode);
-    this.threeMap?.setActive(false);
-    this.localScene3D?.setActive(false); // Phase A: deactivate 3D local on flat
-    this.canvas.classList.remove('webgl-overlay');
+    return setRendererWorldMode(this, mode);
   }
 
   getWorldRenderMode(): WorldRenderMode {
     return this.worldRenderMode;
   }
 
-  private async ensureThreeMap(): Promise<void> {
-    if (this.threeMap) return;
-    if (!this.threeLoadPromise) {
-      this.threeLoadPromise = (async () => {
-        this.threeContainer = this.threeContainer ?? document.getElementById('three-container');
-        if (!this.threeContainer) {
-          throw new Error('#three-container not found');
-        }
-        const [ThreeMapRenderer, popupMod, flashMod] = await Promise.all([
-          loadThreeMapRenderer(),
-          import('./three/TilePopup3D.ts'),
-          import('./three/TileFlash3D.ts'),
-        ]);
-        threeOverlays.tilePopup = popupMod;
-        threeOverlays.tileFlash = flashMod;
-        this.threeMap = new ThreeMapRenderer(this.threeContainer);
-      })();
-    }
-    try {
-      await this.threeLoadPromise;
-    } catch (err) {
-      this.threeLoadPromise = null;
-      throw err;
-    }
-    if (!this.threeMap) {
-      throw new Error('ThreeMapRenderer failed to initialize');
-    }
+  async ensureThreeMap(): Promise<void> {
+    return ensureRendererThreeMap(this);
   }
 
   /** Phase A: lazily instantiate the 3D local scene (weak x2 fallback to 2D). */
@@ -377,20 +322,7 @@ export class Renderer {
 
   /** Center macro camera on world tile bounds (fallback when no capital). */
   focusOnWorldBounds(): void {
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const tile of this.state.world.tiles.values()) {
-      const pos = axialToPixel(tile.coord, HEX_SIZE);
-      minX = Math.min(minX, pos.x);
-      maxX = Math.max(maxX, pos.x);
-      minY = Math.min(minY, pos.y);
-      maxY = Math.max(maxY, pos.y);
-    }
-    if (!Number.isFinite(minX)) return;
-    this.cam.x = (minX + maxX) / 2;
-    this.cam.y = (minY + maxY) / 2;
+    return focusOnWorldBounds(this);
   }
 
   /** Center macro camera on an axial hex (works before WebGL is loaded).
@@ -600,46 +532,7 @@ export class Renderer {
    * regression script for reproducible viewpoints.
    */
   applyCameraFromUrl(): void {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const raw = params.get('cam');
-    if (raw) {
-      const parts = raw.split(',');
-      if (parts[0] === 'auto') {
-        // `?cam=auto,<zoom>` keeps the app's own (deterministic) centering
-        // and overrides only the zoom — the golden captures use this so
-        // they don't need to know the world centroid for a given seed.
-        const zoom = Number(parts[1]);
-        if (Number.isFinite(zoom) && zoom > 0) {
-          this.setCamera(this.cam.x, this.cam.y, zoom);
-        }
-      } else {
-        const nums = parts.map((s) => Number(s.trim()));
-        const x = nums[0];
-        const y = nums[1];
-        const zoom = nums[2];
-        if (
-          x !== undefined &&
-          y !== undefined &&
-          zoom !== undefined &&
-          Number.isFinite(x) &&
-          Number.isFinite(y) &&
-          Number.isFinite(zoom) &&
-          zoom > 0
-        ) {
-          this.setCamera(x, y, zoom);
-        }
-      }
-    }
-    // `?freeze=<seconds>` pins animTime to a constant. Without it, the
-    // SHA-exact golden comparison depends on capture-timing jitter:
-    // shoreline pulse, sun arc, and territory shimmer all read animTime.
-    const freezeRaw = params.get('freeze');
-    if (freezeRaw !== null) {
-      const t = Number(freezeRaw);
-      this._frozenAnimTime = Number.isFinite(t) && t >= 0 ? t : 0;
-      this.animTime = this._frozenAnimTime;
-    }
+    return applyCameraFromUrl(this);
   }
 
   panTo(worldX: number, worldY: number) {
@@ -693,28 +586,7 @@ export class Renderer {
    * diagonally isn't ~41% faster than straight (AoE/StarCraft behavior).
    */
   private applyKeyboardPan(dt: number): void {
-    if (this.panDirs.size === 0) return;
-    const baseSpeed = 520; // px/s at zoom=1
-    const speed = this._panFast ? baseSpeed * 1.8 : baseSpeed;
-    let dx = 0;
-    let dy = 0;
-    if (this.panDirs.has('left')) dx -= 1;
-    if (this.panDirs.has('right')) dx += 1;
-    if (this.panDirs.has('up')) dy -= 1;
-    if (this.panDirs.has('down')) dy += 1;
-    if (dx !== 0 && dy !== 0) {
-      const inv = Math.SQRT1_2;
-      dx *= inv;
-      dy *= inv;
-    }
-    const px = dx * speed * dt;
-    const py = dy * speed * dt;
-    if (this.state.viewMode === 'local') {
-      this.localR?.panBy(px, py);
-    } else {
-      this.cam.x += px / this.cam.zoom;
-      this.cam.y += py / this.cam.zoom;
-    }
+    return applyKeyboardPan(this, dt);
   }
 
   /**
@@ -738,32 +610,10 @@ export class Renderer {
    * (or localStorage `repociv.pacer=on`) turns skipping on.
    */
   readonly pacer = new FramePacer();
-  private lastCamSig = '';
+  lastCamSig = '';
 
   private pacerDirtyCheck(now: number): void {
-    const sig = cameraSignature(this.cam);
-    if (sig !== this.lastCamSig) {
-      this.lastCamSig = sig;
-      this.pacer.markDirty('camera', now);
-    }
-    if (this.state.viewMode === 'local') {
-      this.pacer.markDirty('local', now);
-      return;
-    }
-    if (this.draggedUnit || this.draggedCity || this.areaStart) {
-      this.pacer.markDirty('drag', now);
-      return;
-    }
-    if (this.minimapR.hasLivePings(now)) {
-      this.pacer.markDirty('ping', now);
-      return;
-    }
-    for (const u of this.state.world.units) {
-      if (u.state === 'moving') {
-        this.pacer.markDirty('moving', now);
-        return;
-      }
-    }
+    return rendererPacerDirtyCheck(this, now);
   }
 
   private installPacerHooks(): void {
@@ -1035,36 +885,11 @@ export class Renderer {
     this.localR?.animateCameraToGrid(gridX, gridY, duration);
   }
 
-  private _lastLod: 'low' | 'medium' | 'high' = 'medium';
+  _lastLod: 'low' | 'medium' | 'high' = 'medium';
 
   /** Compute current zoom-based LOD level with hysteresis to avoid thrashing. */
   calcLod(): 'low' | 'medium' | 'high' {
-    const webgl = this.worldRenderMode === 'webgl';
-    // Hysteresis: different thresholds for zooming in vs out
-    if (this._lastLod === 'low') {
-      if (this.cam.zoom >= (webgl ? 0.55 : 0.55)) {
-        this._lastLod = 'medium';
-        return 'medium';
-      }
-      return 'low';
-    }
-    if (this._lastLod === 'medium') {
-      if (this.cam.zoom < (webgl ? 0.45 : 0.45)) {
-        this._lastLod = 'low';
-        return 'low';
-      }
-      if (this.cam.zoom >= (webgl ? 1.05 : 1.25)) {
-        this._lastLod = 'high';
-        return 'high';
-      }
-      return 'medium';
-    }
-    // high
-    if (this.cam.zoom < (webgl ? 0.95 : 1.15)) {
-      this._lastLod = 'medium';
-      return 'medium';
-    }
-    return 'high';
+    return computeRendererLod(this);
   }
 
   /** Update breadcrumb for current selection. */
