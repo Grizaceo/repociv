@@ -14,7 +14,6 @@ import { type GameState } from './game.ts';
 import { HexRenderer } from './hexRenderer.ts';
 import { UnitRenderer } from './unitRenderer.ts';
 import { MinimapRenderer } from './minimapRenderer.ts';
-import { openWonderVignette } from './ui/wonderVignette.ts';
 import { openCapitalPanel } from './ui/capitalPanel.ts';
 import { hideUnitPanel } from './ui/panel.ts';
 import { isLayerVisible } from './layers.ts';
@@ -1014,14 +1013,17 @@ export class Renderer {
 
       // Priority 1: wonder district hex
       if (tile?.district?.type === 'wonder' && tile.district.wonderType) {
-        openWonderVignette(tile.district.wonderType as import('./types').WonderType);
+        const wonderType = tile.district.wonderType as import('./types').WonderType;
+        void import('./ui/wonderVignette.ts').then((m) => m.openWonderVignette(wonderType));
         return;
       }
 
       // Priority 2: legacy wonder sprite hit test (small circles near capital)
       const wonder = this.hitWonderAt(wx, wy);
       if (wonder) {
-        openWonderVignette(wonder as import('./types').WonderType);
+        void import('./ui/wonderVignette.ts').then((m) =>
+          m.openWonderVignette(wonder as import('./types').WonderType),
+        );
         return;
       }
 
