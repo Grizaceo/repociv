@@ -1,10 +1,16 @@
 """External AI-agent sessions → RepoCiv: ephemeral map units + Agents panel.
 
+Layout: this module keeps the tracker and its module-level API. Parsing of
+``suv`` output lives in suvadu_parse, repo/city mapping in suvadu_places, the
+sources in suvadu_source and on-demand chat/resume/reply in
+suvadu_session_actions. Every moved name is re-exported from here; a test that
+patches a moved function must patch it in its new module.
+
 Two sources feed one tracker (``AgentSource``):
 
   * Suvadu (`suv`, github.com/AppachiTech/suvadu) records the Claude Code /
     Codex / Cursor / OpenCode sessions that run on this machine, whoever
-    launched them (``SuvaduSource``, below).
+    launched them (``SuvaduSource``, server/suvadu_source.py).
   * Hermes keeps its own sessions in ``~/.hermes/state.db`` and one state.db
     per profile (``server/hermes_sessions.py``).
 
@@ -46,18 +52,14 @@ and the units already on the map age out on their last known activity.
 
 from __future__ import annotations
 
-import base64
-import glob
-import json
-import os
-import re
 import threading
 import time
-from collections import Counter
 from dataclasses import replace
-from typing import Any, Callable, Iterable, Protocol, Sequence
+from typing import Any, Callable, Sequence
 
-from server import session_liveness, session_reply, session_resume, transcript_work
+from server import session_liveness
+from server import transcript_work  # noqa: F401  (tests patch it via this module)
+from server.suvadu_session_actions import SessionActions
 from server.suvadu_parse import (  # noqa: E402,F401  (re-exported; moved out of this module)
     SendFn,
     LivenessFn,
@@ -92,391 +94,30 @@ from server.suvadu_parse import (  # noqa: E402,F401  (re-exported; moved out of
 )
 
 
-# ─── Mapping ─────────────────────────────────────────────────────────────────
-def encode_repo_id(repo_path: str) -> str:
-    """Mirror of vite-plugins/repoRootsState.ts encodeRepoId (base64url, no pad)."""
-    encoded = base64.urlsafe_b64encode(repo_path.encode("utf-8")).decode("ascii")
-    return "repo:" + encoded.rstrip("=")
-
-
-def _canonical(path: str) -> str:
-    try:
-        return os.path.realpath(os.path.expanduser(path))
-    except (OSError, ValueError):
-        return os.path.abspath(os.path.expanduser(path))
-
-
-def _enclosing_git_repo(path: str) -> str | None:
-    """Nearest ancestor of ``path`` (inclusive) holding a .git dir or file."""
-    current = path
-    while True:
-        if os.path.exists(os.path.join(current, ".git")):
-            return current
-        parent = os.path.dirname(current)
-        if parent == current:
-            return None
-        current = parent
-
-
-_Candidate = tuple[str, str, bool]  # (canonical path, path as given, is RepoCiv's own checkout)
-
-
-def city_candidates(
-    repo_paths: Iterable[str], *, home_repo: str = _REPOCIV_ROOT
-) -> list[_Candidate]:
-    """Canonicalise the repo list once per poll (realpath is a syscall per path)."""
-    out: list[_Candidate] = []
-    for raw in repo_paths:
-        if raw:
-            repo_abs = os.path.abspath(os.path.expanduser(raw))
-            out.append((_canonical(repo_abs), repo_abs, False))
-    if home_repo:
-        home_abs = os.path.abspath(home_repo)
-        out.append((_canonical(home_abs), home_abs, True))
-    return out
-
-
-def _selected_city(path_c: str, candidates: list[_Candidate]) -> tuple[str, str] | None:
-    """Rules 1–2 of :func:`city_for` for a canonical path, or None."""
-    best: tuple[int, str, bool] | None = None
-    for repo_c, repo_abs, is_home in candidates:
-        try:
-            inside = os.path.commonpath([path_c, repo_c]) == repo_c
-        except ValueError:
-            continue
-        if inside and (best is None or len(repo_c) > best[0]):
-            best = (len(repo_c), repo_abs, is_home)
-    if best is None:
-        return None
-    city_id = CAPITAL_ID if best[2] else encode_repo_id(best[1])
-    return city_id, os.path.basename(best[1])
-
-
-def city_for(cwd: str, candidates: list[_Candidate]) -> tuple[str, str]:
-    """(cityId, repo name) for a session cwd.
-
-    1. The selected repo (a city) that is the longest prefix of ``cwd``, compared
-       per path component on canonical paths: ``/w/repociv-old`` never matches
-       the ``/w/repociv`` city.
-    2. RepoCiv's own checkout is never a city (the workspace scan skips it): the
-       capital stands for it.
-    3. Otherwise the enclosing git repo even if it is not selected here — the
-       browser may hold another selection, and it falls back to the capital when
-       that city is not on its map.
-    4. No repo at all → capital.
-    """
-    if not cwd:
-        return CAPITAL_ID, ""
-    cwd_c = _canonical(cwd)
-    selected = _selected_city(cwd_c, candidates)
-    if selected is not None:
-        return selected
-    enclosing = _enclosing_git_repo(cwd_c)
-    if enclosing is not None:
-        return encode_repo_id(enclosing), os.path.basename(enclosing)
-    return CAPITAL_ID, ""
-
-
-def work_place(path: str, candidates: list[_Candidate]) -> tuple[str, str] | None:
-    """(cityId, repo name) of a folder a session touched; None outside any repo.
-
-    Rules 1–3 of :func:`city_for`, but a folder in no repo (``~``, ``/tmp``)
-    counts for nothing instead of for the capital, and a dotted repo
-    (``~/.hermes``) claims only its own root: a stray file under a cache must
-    not drag a whole home into one city.
-    """
-    path_c = _canonical(path)
-    selected = _selected_city(path_c, candidates)
-    if selected is not None:
-        return selected
-    root = _enclosing_git_repo(path_c)
-    if root is None or (root != path_c and os.path.basename(root).startswith(".")):
-        return None
-    return encode_repo_id(root), os.path.basename(root)
-
-
-def busiest(
-    places: Sequence[tuple[str, str]], min_hits: int = _WORK_MIN_HITS
-) -> tuple[str, str] | None:
-    """The place most of ``places`` (newest first) name, from ``min_hits``;
-    a tie goes to the one named most recently."""
-    counts = Counter(places)  # insertion order = newest first; max keeps the first
-    if not counts:
-        return None
-    best = max(counts, key=counts.__getitem__)
-    return best if counts[best] >= min_hits else None
-
-
-def city_for_cwd(
-    cwd: str,
-    repo_paths: Iterable[str],
-    *,
-    home_repo: str = _REPOCIV_ROOT,
-) -> tuple[str, str]:
-    """One-off form of :func:`city_for`."""
-    return city_for(cwd, city_candidates(repo_paths, home_repo=home_repo))
-
-
-def selected_repo_paths() -> list[str]:
-    """Repos on the map: every root's selectedRepoPaths in the shared state file."""
-    from server.repo_roots_state import load_state  # noqa: PLC0415
-
-    roots = load_state().get("roots")
-    if not isinstance(roots, dict):
-        return []
-    paths: list[str] = []
-    for entry in roots.values():
-        selected = entry.get("selectedRepoPaths") if isinstance(entry, dict) else None
-        if isinstance(selected, list):
-            paths.extend(p for p in selected if isinstance(p, str))
-    return paths
-
-
-def unit_id_for(agent: str, native_id: str) -> str:
-    slug = re.sub(r"[^a-z0-9-]+", "-", agent.lower()).strip("-") or "agent"
-    return f"ext-{slug}-{native_id[:8]}"
-
-
-def unit_type_for(agent: str) -> str:
-    return _UNIT_TYPES.get(agent.lower(), _DEFAULT_UNIT_TYPE)
-
-
-def _mission_for(obs: Observation) -> str:
-    if obs.label:
-        return obs.label
-    return f"{obs.agent} · {obs.model}" if obs.model else obs.agent
-
-
-def _unit_id(obs: Observation) -> str:
-    return obs.unit_id or unit_id_for(obs.agent, obs.native_id)
-
-
-def _unit_type(obs: Observation) -> str:
-    return obs.unit_type or unit_type_for(obs.agent)
-
-
-def transcript_path(agent: str, native_id: str, *, home: str | None = None) -> str | None:
-    """Native transcript Suvadu can (re)import for this session, if any.
-
-    Claude Code: ~/.claude/projects/<project>/<native_id>.jsonl
-    Codex:       ~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<native_id>.jsonl
-    ``native_id`` is validated before it reaches a glob pattern.
-    """
-    if not _NATIVE_RE.match(native_id):
-        return None
-    base = home or os.path.expanduser("~")
-    agent = agent.lower()
-    if agent in ("claude-code", "claude"):
-        pattern = os.path.join(base, ".claude", "projects", "*", f"{native_id}.jsonl")
-    elif agent in ("codex", "openai-codex"):
-        pattern = os.path.join(base, ".codex", "sessions", "*", "*", "*", f"*{native_id}*.jsonl")
-    else:
-        return None
-    hits = [h for h in glob.glob(pattern) if os.path.isfile(h)]
-    if not hits:
-        return None
-    try:
-        return max(hits, key=os.path.getmtime)
-    except OSError:
-        return hits[0]
-
-
-def _chat_message(event: Any) -> dict[str, Any] | None:
-    """Suvadu prompt/response event → chat message; everything else → None."""
-    if not isinstance(event, dict):
-        return None
-    role = _CHAT_ROLES.get(_str(event.get("kind")))
-    data = event.get("data")
-    if role is None or not isinstance(data, dict) or not isinstance(data.get("text"), str):
-        return None
-    return {
-        "role": role,
-        "text": data["text"],
-        "at": _as_int(event.get("at")),
-        "truncated": bool(data.get("truncated")),
-        "turn": _str(event.get("turn_id")) or None,
-    }
-
-
-# ─── Sources ─────────────────────────────────────────────────────────────────
-class AgentSource(Protocol):
-    """Where external sessions come from. ``poll`` runs on the tracker thread;
-    ``refresh`` / ``chat`` run on HTTP threads, only for sessions the tracker
-    listed."""
-
-    name: str
-
-    def poll(self) -> list[Observation]:
-        """Sessions seen now (metadata only). Raises SourceError when unreadable."""
-        ...
-
-    def status(self) -> dict[str, Any]:
-        """Source-specific health fields for /health — no session data."""
-        ...
-
-    def refresh(self, obs: Observation) -> str:
-        """Make the source's copy of the chat fresher, if it needs that."""
-        ...
-
-    def chat(self, obs: Observation, *, limit: int) -> dict[str, Any]:
-        """``{"messages", "hasMore", "available"[, "error"]}``, oldest first.
-        May raise SourceError."""
-        ...
-
-
-class SuvaduSource:
-    """``suv agent sessions`` plus the live ``suv history`` heartbeat."""
-
-    name = "suvadu"
-
-    def __init__(
-        self,
-        run: RunFn,
-        clock: Callable[[], float] = time.time,
-        *,
-        owned_ids: Callable[[], frozenset[str]] = frozenset,
-        home: str | None = None,
-    ) -> None:
-        """``owned_ids``: native ids of the Claude sessions RepoCiv launched
-        itself (server/claude_sessions.py) — their mission unit already shows them.
-        ``home``: where the native transcripts live (default ~)."""
-        self._run = run
-        self._clock = clock
-        self._owned_ids = owned_ids
-        self._home = home
-        self._heartbeat: bool | None = None
-        self._imported_at: dict[str, float] = {}
-        # session → (transcript path or None, last activity when it was looked up)
-        self._transcripts: dict[str, tuple[str | None, int]] = {}
-        # transcript path → ((mtime_ns, size), work dirs): re-read only when it changes
-        self._work: dict[str, tuple[tuple[int, int], tuple[str, ...]]] = {}
-
-    def poll(self) -> list[Observation]:
-        self._heartbeat = None
-        sessions = parse_sessions(self._run(["agent", "sessions", "--limit", str(_SESSIONS_LIMIT)]))
-        try:
-            beats = parse_history(
-                self._run(["history", "--executor", "agent", "--json", "-n", str(_HISTORY_LIMIT)])
-            )
-        except Exception:
-            beats, self._heartbeat = {}, False
-        else:
-            self._heartbeat = True
-        observations = merge(sessions, beats)
-        try:
-            owned = self._owned_ids()
-        except Exception:
-            owned = frozenset()
-        if owned:
-
-            def mine(session: str | None) -> bool:
-                return bool(session) and (session in owned or _native_of(session or "") in owned)
-
-            # Skip RepoCiv's own missions and the subagents they spawned.
-            observations = [
-                obs
-                for obs in observations
-                if obs.native_id not in owned and not mine(obs.parent_id)
-            ]
-        return self._with_work_dirs(observations)
-
-    def _with_work_dirs(self, observations: list[Observation]) -> list[Observation]:
-        """Attach the folders each session's transcript says it works in."""
-        work: dict[str, tuple[tuple[int, int], tuple[str, ...]]] = {}
-        out: list[Observation] = []
-        for obs in observations:
-            path = self._transcript(obs)
-            try:
-                st = os.stat(path) if path else None
-            except OSError:
-                st = None
-            if path is None or st is None:
-                out.append(obs)
-                continue
-            stamp = (st.st_mtime_ns, st.st_size)
-            memo = self._work.get(path)
-            if memo is None or memo[0] != stamp:
-                memo = (stamp, transcript_work.transcript_work_dirs(obs.agent, path))
-            work[path] = memo
-            out.append(replace(obs, work_dirs=memo[1]))
-        # Sessions (and transcripts) gone from the list drop out of both caches.
-        self._work = work
-        self._transcripts = {
-            o.session_id: t for o in observations if (t := self._transcripts.get(o.session_id))
-        }
-        return out
-
-    def _transcript(self, obs: Observation) -> str | None:
-        """Cached :func:`transcript_path`; a miss is retried once the session moves on."""
-        known = self._transcripts.get(obs.session_id)
-        if known is not None and (known[0] is not None or known[1] == obs.last_activity_ms):
-            return known[0]
-        path = transcript_path(obs.agent, obs.native_id, home=self._home)
-        self._transcripts[obs.session_id] = (path, obs.last_activity_ms)
-        return path
-
-    def status(self) -> dict[str, Any]:
-        return {"heartbeat": self._heartbeat}
-
-    def refresh(self, obs: Observation) -> str:
-        """Ask Suvadu to re-import the native transcript (it only does so itself on
-        prompt/stop, so a long turn would otherwise read stale)."""
-        now = self._clock()
-        if now - self._imported_at.get(obs.session_id, 0.0) < _IMPORT_MIN_INTERVAL_S:
-            return "throttled"
-        path = transcript_path(obs.agent, obs.native_id)
-        if path is None:
-            return "no_transcript"
-        self._imported_at[obs.session_id] = now
-        try:
-            self._run(["agent", "import-session", path])
-        except Exception:
-            return "failed"
-        return "ok"
-
-    def chat(self, obs: Observation, *, limit: int) -> dict[str, Any]:
-        """Last ``limit`` prompts/responses, paging back from the end."""
-        session_id = obs.session_id
-        try:
-            head = json.loads(self._run(["agent", "session", session_id, "--limit", "1"]))
-            total = _as_int((head.get("session") or {}).get("event_count")) or 0
-        except (ValueError, AttributeError) as exc:
-            raise SuvaduError(
-                "bad_json"
-            ) from exc  # SuvaduError itself (e.g. not imported) propagates
-        out: dict[str, Any] = {}
-        messages: list[dict[str, Any]] = []
-        offset = max(0, total - _EVENT_PAGE)
-        try:
-            for _ in range(_MAX_EVENT_PAGES):
-                page = json.loads(
-                    self._run(
-                        [
-                            "agent",
-                            "session",
-                            session_id,
-                            "--limit",
-                            str(_EVENT_PAGE),
-                            "--offset",
-                            str(offset),
-                        ]
-                    )
-                )
-                batch = [m for m in map(_chat_message, page.get("events") or []) if m]
-                messages = batch + messages
-                if len(messages) >= limit or offset == 0:
-                    break
-                offset = max(0, offset - _EVENT_PAGE)
-        except (SuvaduError, ValueError, AttributeError) as exc:
-            out["error"] = str(exc) if isinstance(exc, SuvaduError) else "bad_json"
-        out.update(
-            available=True,
-            hasMore=offset > 0 or len(messages) > limit,
-            messages=messages[-limit:],
-        )
-        return out
-
-
+from server.suvadu_places import (  # noqa: E402,F401  (re-exported; moved out of this module)
+    encode_repo_id,
+    _canonical,
+    _enclosing_git_repo,
+    _Candidate,
+    city_candidates,
+    _selected_city,
+    city_for,
+    work_place,
+    busiest,
+    city_for_cwd,
+    selected_repo_paths,
+    unit_id_for,
+    unit_type_for,
+    _mission_for,
+    _unit_id,
+    _unit_type,
+    transcript_path,
+)
+from server.suvadu_source import (  # noqa: E402,F401  (re-exported; moved out of this module)
+    _chat_message,
+    AgentSource,
+    SuvaduSource,
+)
 # ─── Tracker ─────────────────────────────────────────────────────────────────
 # ─── State ───────────────────────────────────────────────────────────────────
 # The map unit vocabulary (src/types.ts UnitState) has no "thinking": on the map
@@ -504,7 +145,7 @@ def derive_state(age_ms: float, working_ms: float, live: bool | None) -> str:
     return "thinking" if live else "idle"
 
 
-class ExternalAgentTracker:
+class ExternalAgentTracker(SessionActions):
     """Owns ext-* units. Poll and position hooks share one serialized writer."""
 
     def __init__(
@@ -849,132 +490,6 @@ class ExternalAgentTracker:
     def sessions(self) -> list[dict[str, Any]]:
         with self._lock:
             return [dict(row) for row in self._rows]
-
-    def observation(self, session_id: str) -> Observation | None:
-        """Return a detached immutable snapshot for server-side routing."""
-        with self._lock:
-            obs = self._listed.get(session_id)
-        return replace(obs) if obs is not None else None
-
-    def send_live_chat(
-        self, session_id: str, text: Any, request_id: str
-    ) -> tuple[int, dict[str, Any]]:
-        obs = self.observation(session_id)
-        if obs is None:
-            return 404, {"error": "unknown_session", "sessionId": session_id}
-        if self._live_chat_router is None:
-            from server.live_session_chat import default_router
-
-            self._live_chat_router = default_router()
-        from server.live_session_chat import ChatError
-
-        try:
-            result = self._live_chat_router.send(obs, text, request_id)
-        except ChatError as exc:
-            return exc.status, {"error": exc.code, "sessionId": session_id}
-        return 202, result.to_dict()
-
-    # -- resume (on demand: the command, never the run) ----------------------
-    def resume(self, session_id: str) -> tuple[int, dict[str, Any]]:
-        """How to pick this session back up in a terminal (server/session_resume.py)."""
-        with self._lock:
-            obs = self._listed.get(session_id)
-        if obs is None:
-            return 404, {"error": "unknown_session"}
-        hermes = self._sources.get("hermes")
-        body = session_resume.plan(
-            agent=obs.agent,
-            native_id=obs.native_id,
-            cwd=obs.cwd,
-            profile=obs.profile,
-            live=obs.live,
-            hermes_home=getattr(hermes, "home", "~/.hermes"),
-            ended=obs.ended,
-        )
-        body["sessionId"] = session_id
-        return 200, body
-
-    # -- reply (one turn over a session RepoCiv does not own) ----------------
-    def reply(self, session_id: str, text: str) -> tuple[int, dict[str, Any]]:
-        """Run one turn with the user's message (server/session_reply.py).
-
-        The session's own model is left alone: resuming a thread and silently
-        switching its model would be a surprise, not a feature."""
-        with self._lock:
-            obs = self._listed.get(session_id)
-        if obs is None:
-            return 404, {"error": "unknown_session"}
-        hermes = self._sources.get("hermes")
-        try:
-            spec = session_reply.build(
-                agent=obs.agent,
-                native_id=obs.native_id,
-                cwd=obs.cwd,
-                text=text,
-                profile=obs.profile,
-                live=obs.live,
-                hermes_home=getattr(hermes, "home", "~/.hermes"),
-                ended=obs.ended,
-            )
-            run = session_reply.start(session_id, spec)
-        except session_reply.ReplyRefused as exc:
-            code = str(exc)
-            status = 409 if code in ("session_is_live", "already_running") else 400
-            return status, {"error": code, "sessionId": session_id}
-        return 202, {"sessionId": session_id, **run}
-
-    def reply_status(self, session_id: str) -> dict[str, Any] | None:
-        return session_reply.status(session_id)
-
-    # -- chat (on demand, never broadcast) -----------------------------------
-    def _listed_source(self, session_id: str) -> tuple[Observation, AgentSource] | None:
-        with self._lock:
-            obs = self._listed.get(session_id)
-        source = self._sources.get(obs.source) if obs is not None else None
-        return (obs, source) if obs is not None and source is not None else None
-
-    def refresh_transcript(self, session_id: str) -> str:
-        """Ask the session's source for a fresher chat (Suvadu re-imports)."""
-        found = self._listed_source(session_id)
-        if found is None:
-            return "unknown_session"
-        obs, source = found
-        try:
-            return source.refresh(obs)
-        except Exception:
-            return "failed"
-
-    def chat(
-        self, session_id: str, *, limit: int = 80, refresh: bool = False
-    ) -> tuple[int, dict[str, Any]]:
-        """Last ``limit`` chat messages of a listed session, oldest first."""
-        with self._lock:
-            row = next((dict(r) for r in self._rows if r["sessionId"] == session_id), None)
-        found = self._listed_source(session_id)
-        if row is None or found is None:
-            return 404, {"error": "unknown_session", "sessionId": session_id}
-        obs, source = found
-        limit = max(1, min(limit, 400))
-        body: dict[str, Any] = {
-            "session": row,
-            "messages": [],
-            "hasMore": False,
-            "available": False,
-        }
-        if refresh:
-            body["refresh"] = self.refresh_transcript(session_id)
-        try:
-            body.update(source.chat(obs, limit=limit))
-        except SourceError as exc:
-            body["error"] = str(exc)  # e.g. not imported yet, db locked
-        except Exception:
-            body["error"] = "unexpected"
-        # The composer polls this endpoint anyway: it is where it learns whether
-        # the turn RepoCiv started is still running, and how it ended.
-        last_reply = session_reply.status(session_id)
-        if last_reply is not None:
-            body["lastReply"] = last_reply
-        return 200, body
 
 
 # ─── Module singleton (wired from bridge.py) ─────────────────────────────────

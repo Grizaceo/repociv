@@ -1,6 +1,6 @@
-"""Layout guards for the split bridge (docs/SERVER_ARCHITECTURE.md).
+"""Layout guards for the split bridge and suvadu modules (docs/SERVER_ARCHITECTURE.md).
 
-Every bridge_* module must be importable first (no circular-import trap), and
+Every bridge_* and suvadu_* module must be importable first (no circular-import trap), and
 server.bridge must keep re-exporting the moved names as the same objects, so
 `from server.bridge import X` and patches on server.bridge keep working.
 """
@@ -22,6 +22,11 @@ MODULES = [
     "server.bridge_background",
     "server.bridge_startup",
     "server.bridge",
+    "server.suvadu_parse",
+    "server.suvadu_places",
+    "server.suvadu_source",
+    "server.suvadu_session_actions",
+    "server.suvadu_tracker",
 ]
 
 
@@ -55,3 +60,12 @@ def test_bridge_reexports_are_the_same_objects() -> None:
     assert bridge._scheduler_dispatch is bridge_commands._scheduler_dispatch
     assert bridge._recover_hung_commands is bridge_background._recover_hung_commands
     assert bridge.background_scanner is bridge_background.background_scanner
+
+
+def test_suvadu_tracker_reexports_are_the_same_objects() -> None:
+    from server import suvadu_places, suvadu_session_actions, suvadu_source, suvadu_tracker
+
+    assert suvadu_tracker.city_for_cwd is suvadu_places.city_for_cwd
+    assert suvadu_tracker.transcript_path is suvadu_places.transcript_path
+    assert suvadu_tracker.SuvaduSource is suvadu_source.SuvaduSource
+    assert issubclass(suvadu_tracker.ExternalAgentTracker, suvadu_session_actions.SessionActions)

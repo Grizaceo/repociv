@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from server import session_liveness as sl
+from server import suvadu_places
 from server import suvadu_tracker as st
 
 NOW_MS = 1_789_800_000_000
@@ -212,13 +213,13 @@ def test_city_for_cwd_is_component_wise(repos, monkeypatch):
     # Rule 3 (enclosing git repo) is pinned off: on hosts where the pytest tmp
     # dir itself sits inside a git repo (e.g. TMPDIR under ~/.hermes) it would
     # claim these cwds and mask the prefix rule under test.
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     city, name = st.city_for_cwd(str(repos / "repociv-old"), [str(repos / "repociv")])
     assert (city, name) == (st.CAPITAL_ID, "")
 
 
 def test_city_for_cwd_falls_back_to_capital(repos, monkeypatch):
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     assert st.city_for_cwd("/somewhere/else", [str(repos / "repociv")]) == (st.CAPITAL_ID, "")
     assert st.city_for_cwd("", [str(repos / "repociv")]) == (st.CAPITAL_ID, "")
     assert st.city_for_cwd(str(repos / "repociv"), []) == (st.CAPITAL_ID, "")
@@ -272,7 +273,7 @@ def test_work_place_counts_only_folders_inside_a_repo(repos, tmp_path, monkeypat
     assert st.work_place(str(dotted), []) == (st.encode_repo_id(str(dotted)), ".tooling")
     # Unlike a cwd, a folder in no repo counts for nothing — not for the capital.
     # (Rule 3 pinned off: the pytest tmp dir may itself sit inside a git repo.)
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     assert st.work_place(str(repos / "repociv-old"), cands) is None
 
 
@@ -494,7 +495,7 @@ def test_a_session_launched_from_home_goes_where_its_transcript_works(repos, tmp
 def test_one_mention_is_enough_when_the_cwd_is_in_no_repo(repos, tmp_path, monkeypatch):
     # A short `codex exec` from ~ does its whole job in one call: one mention of
     # cdaily beats "no repo at all". From a real repo, one glance does not move it.
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     home = tmp_path / "home"
     mono, repociv = str(repos / "mono"), str(repos / "repociv")
     _claude_transcript(home, "cccccccc-1111-2222", str(home), [f"{mono}/docs/a.md"])

@@ -112,7 +112,10 @@ resto.
 - **Orquestación de tareas:** `task_orchestrator`, `step_executor`,
   `step_retry`, `task_recovery`, `checkpoint`, `run_state`, `recovery`,
   `validator`.
-- **Agentes externos en el mapa:** `suvadu_tracker` (+ `suvadu_parse`),
+- **Agentes externos en el mapa:** `suvadu_tracker` (el rastreador y su API de
+  módulo) con `suvadu_parse` (lectura de `suv`), `suvadu_places` (repo y ciudad
+  de cada sesión), `suvadu_source` (fuentes de sesiones) y
+  `suvadu_session_actions` (chat, reanudar y responder a pedido),
   `hermes_sessions`, `opencode_sessions`, `mcode_sessions`, `devin_sessions`,
   `agent_positions`, `agent_hook_client`, `agent_hook_install`,
   `agent_processes`, `process_scanner`, `session_liveness`, `session_reply`,
@@ -138,6 +141,7 @@ resto.
 - `bridge.py` todavía expone fachadas finas (`run_agent`, `_execute_streaming`,
   `get_unit_fatigue`…) porque otros módulos y pruebas las importan desde ahí.
   Moverlas exige cambiar esos importadores; no aporta orden por sí solo.
-- `suvadu_tracker.py` (1100 líneas) sigue siendo el archivo Python más grande:
-  `ExternalAgentTracker` y las funciones que las pruebas parchean están
-  acopladas. Separarlo bien requiere decidir primero qué parchean las pruebas.
+- `suvadu_tracker.py` reexporta todo lo que se movió a `suvadu_*`, porque
+  muchos módulos y pruebas lo importan desde ahí. Para parchear una función
+  movida en una prueba, hay que parchearla en su módulo nuevo (por ejemplo
+  `suvadu_places._enclosing_git_repo`).
