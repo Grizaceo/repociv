@@ -11,19 +11,22 @@
 
 import type { BridgeEvent } from '../types.ts';
 
-/** Key for events where only the newest one matters; null = never merge. */
+/**
+ * Key for events where only the newest one matters; null = never merge.
+ * Only streams whose handler overwrites state qualify. subagent_progress
+ * appends a line to the run's log, so it is never merged.
+ */
 export function coalesceKey(evt: BridgeEvent): string | null {
   switch (evt.type) {
     case 'unit_fatigue_update':
       return `fatigue:${evt.unit}`;
     case 'building_progress':
       return `bprog:${evt.city}:${evt.building}`;
-    case 'subagent_progress':
-      return `sprog:${evt.subagentId}`;
     case 'unit_tool_call':
       return `tool:${evt.unit}`;
     case 'unit_work':
-      return `work:${evt.unit}`;
+      // A city change is a fact, not just progress: never drop it.
+      return evt.cityId ? null : `work:${evt.unit}`;
     default:
       return null;
   }

@@ -33,6 +33,15 @@ describe('event batcher', () => {
     expect(coalesceKey(fatigue('a', 1))).toBe('fatigue:a');
     expect(coalesceKey(approval('c'))).toBeNull();
     expect(
+      coalesceKey({ type: 'subagent_progress', subagentId: 's1', text: 'paso 2' } as BridgeEvent),
+    ).toBeNull();
+    expect(coalesceKey({ type: 'unit_work', unit: 'u', progress: 0.4 } as BridgeEvent)).toBe(
+      'work:u',
+    );
+    expect(
+      coalesceKey({ type: 'unit_work', unit: 'u', progress: 0.4, cityId: 'c2' } as BridgeEvent),
+    ).toBeNull();
+    expect(
       coalesceKey({ type: 'mission_start', missionId: 'm', unit: 'a', questName: 'q' }),
     ).toBeNull();
   });
