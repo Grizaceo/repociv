@@ -342,6 +342,7 @@ operativo. `N` abre el wizard de nuevo perfil en `hotkeys.ts`, mientras que
 | `Alt+1`–`9` / `Shift+1`–`9` | Capa RTS: seleccionar grupo; dos veces seguidas centra la cámara |
 | `L` | Capa RTS: saltar a la última alerta sin atender ([docs/RTS.md](docs/RTS.md)) |
 | `Shift`+clic en agente | Capa RTS: sumar o quitar agente de la selección múltiple |
+| `Ctrl`+arrastrar | Capa RTS: seleccionar agentes con un recuadro (`Ctrl+Shift` suma) |
 | `Enter` | Abrir/cerrar side panel |
 | `P` | Priority Matrix panel |
 | `M` | Modo Move |

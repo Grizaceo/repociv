@@ -334,3 +334,48 @@ describe('batch orders', () => {
     expect(deps.setUnitState).toHaveBeenCalledWith('a', 'sleeping');
   });
 });
+
+describe('RtsController — box select', () => {
+  function realistic(units: Unit[]) {
+    const s = setup(units);
+    // The real app: picking a primary agent resets the multi-selection.
+    s.deps.selectPrimary.mockImplementation((u: Unit) => {
+      s.setPrimary(u.id);
+      s.rts.primarySelected(u);
+    });
+    return s;
+  }
+
+  it('replaces the selection and makes the first boxed agent primary', () => {
+    const s = realistic([unit('a'), unit('b'), unit('c')]);
+    s.rts.primarySelected(s.map.get('c')!);
+    s.setPrimary('c');
+    expect(s.rts.boxSelect(['a', 'b'], false)).toBe(2);
+    expect(s.deps.selectPrimary).toHaveBeenCalledWith(s.map.get('a'));
+    expect([...s.rts.selection.get()].sort()).toEqual(['a', 'b']);
+  });
+
+  it('keeps the primary when it is inside the box', () => {
+    const s = realistic([unit('a'), unit('b')]);
+    s.setPrimary('b');
+    s.rts.boxSelect(['a', 'b'], false);
+    expect(s.deps.selectPrimary).not.toHaveBeenCalled();
+    expect(s.rts.selection.size()).toBe(2);
+  });
+
+  it('adds to the selection with Shift, seeding with the primary', () => {
+    const s = realistic([unit('a'), unit('b'), unit('c')]);
+    s.setPrimary('a');
+    s.rts.boxSelect(['b', 'c'], true);
+    expect([...s.rts.selection.get()].sort()).toEqual(['a', 'b', 'c']);
+    expect(s.deps.selectPrimary).not.toHaveBeenCalled();
+  });
+
+  it('an empty box changes nothing', () => {
+    const s = realistic([unit('a')]);
+    s.setPrimary('a');
+    s.rts.primarySelected(s.map.get('a')!);
+    expect(s.rts.boxSelect(['ghost'], false)).toBe(0);
+    expect(s.rts.selection.get()).toEqual(['a']);
+  });
+});

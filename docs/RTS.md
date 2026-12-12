@@ -22,6 +22,7 @@ entra a `main`.
 | `Shift+1`–`9` | Igual que `Alt+dígito` (alternativa donde el navegador usa `Alt+dígito`) |
 | `L` | Ir a la alerta más nueva sin atender, seleccionar su agente y marcarla atendida |
 | `Shift`+clic en agente | Sumar o quitar ese agente de la selección múltiple |
+| `Ctrl`+arrastrar | Selección por recuadro: todos los agentes visibles dentro; con `Shift` además, suma a la selección |
 | `Esc` | También suelta la selección múltiple |
 
 Los dígitos sin modificador siguen siendo el dock de sesiones (`1`, `4`–`9`) y
@@ -95,6 +96,6 @@ capa y anotar la mediana.
   ven el HUD, las alertas y los pings del minimapa, pero no los anillos.
 - `Alt+dígito` cambia de pestaña en Firefox y Chrome en Linux. Por eso existe
   `Shift+dígito`. En una ventana de app (`chromium --app=...`) `Alt` funciona.
-- La selección por caja no está: `Shift`+arrastrar ya es la directiva de área.
+- La selección por recuadro usa `Ctrl`+arrastrar porque `Shift`+arrastrar ya es la directiva de área y arrastrar solo mueve la cámara. Toma el centro del hexágono de cada agente, no su posición exacta mientras camina.
 - El pacer no conoce todas las animaciones ambientales (fuego, brillos, unidades trabajando): con `?pacer=on` se ven a ~10 fps cuando nada cambia. Por eso viene apagado hasta medirlo en uso real.
 - Sin prueba en navegador real desde la nube (no había Chromium disponible); falta una pasada manual o e2e.

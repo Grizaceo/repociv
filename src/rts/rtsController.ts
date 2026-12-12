@@ -207,6 +207,30 @@ export class RtsController {
     if (!primary) this.deps.selectPrimary(unit);
   }
 
+  /**
+   * Ctrl+drag result. Replaces the selection (or adds to it with Shift). The
+   * primary agent stays if it is inside; otherwise the first boxed agent
+   * becomes primary, which opens its panel like a click would.
+   */
+  boxSelect(ids: readonly string[], additive: boolean): number {
+    const found = ids.filter(this.exists);
+    if (found.length === 0) return 0;
+    const primary = this.deps.selectedUnitId();
+    const base: string[] = [];
+    if (additive) {
+      base.push(...this.selection.get());
+      if (base.length === 0 && primary) base.push(primary);
+    }
+    const next = [...new Set([...base, ...found])];
+    if (!primary || !next.includes(primary)) {
+      const first = this.deps.getUnit(found[0]!);
+      if (first) this.deps.selectPrimary(first);
+    }
+    this.selection.set(next);
+    this.deps.log(`▣ ${next.length} agente(s) seleccionados`, 'info');
+    return next.length;
+  }
+
   /** A plain click (or panel pick) on one agent: it becomes the whole selection. */
   primarySelected(unit: Unit | null): void {
     if (!unit) {

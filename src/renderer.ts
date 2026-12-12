@@ -68,6 +68,7 @@ import {
 } from './three/renderMode.ts';
 import { terrainElevation } from './isoHex.ts';
 import { FramePacer, cameraSignature } from './rts/framePacer.ts';
+import { isBoxDrag, unitsInBox } from './rts/boxSelect.ts';
 import {
   CAMERA_TILT,
   ORBIT_MMB_SENSITIVITY,
@@ -158,7 +159,8 @@ export class Renderer {
   private _mapEditorPainting = false;
 
   // ─── Fase 5: Spatial gesture state ────────────────────────────────────────
-  private gestureMode: 'camera_pan' | 'camera_orbit' | 'unit_drag' | 'area_select' | 'route' =
+  private gestureMode:
+    'camera_pan' | 'camera_orbit' | 'unit_drag' | 'area_select' | 'box_select' | 'route' =
     'camera_pan';
   private draggedUnit: Unit | null = null;
   private routeFromCity: { tile: Tile; coord: Axial } | null = null;
@@ -231,6 +233,8 @@ export class Renderer {
   onUnitSelect: ((unit: Unit | null) => void) | null = null;
   /** RTS layer: Shift+click on an agent toggles it in the multi-selection. */
   onUnitShiftClick: ((unit: Unit) => void) | null = null;
+  /** RTS: Ctrl+drag box select. Ids nearest the drag start first; additive with Shift. */
+  onUnitsBoxSelected: ((ids: string[], additive: boolean) => void) | null = null;
   onCitySelect: ((cityId: string) => void) | null = null;
   onTileInspect:
     ((cityName: string, coord: { q: number; r: number }, repoPath: string) => void) | null = null;
@@ -593,6 +597,15 @@ export class Renderer {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.camStart = { x: this.cam.x, y: this.cam.y };
 
+      // Priority 0 (RTS): Ctrl/Cmd + drag = box select agents, even from a unit.
+      if ((e.ctrlKey || e.metaKey) && this.onUnitsBoxSelected) {
+        this.gestureMode = 'box_select';
+        this.areaStart = { x: wx, y: wy };
+        this.areaEnd = { x: wx, y: wy };
+        this.isDragging = false;
+        return;
+      }
+
       // Priority 1: unit drag (unit under cursor — its slot when it shares the
       // hex; the centre of a city hex is the city, see unitAtPoint)
       const unitHere = this.unitAtPoint(coord, wx, wy);
@@ -681,7 +694,10 @@ export class Renderer {
         }
       }
 
-      if (this.gestureMode === 'area_select' && this.areaStart) {
+      if (
+        (this.gestureMode === 'area_select' || this.gestureMode === 'box_select') &&
+        this.areaStart
+      ) {
         this.areaEnd = { x: wx, y: wy };
       }
 
@@ -794,6 +810,34 @@ export class Renderer {
               selectedUnit: this.selectedUnit,
             });
             if (directive) this.onSpatialGesture?.(directive, screenPos);
+          }
+          this.areaStart = null;
+          this.areaEnd = null;
+          break;
+        }
+
+        case 'box_select': {
+          if (this.areaStart && this.areaEnd) {
+            const box = {
+              x0: this.areaStart.x,
+              y0: this.areaStart.y,
+              x1: this.areaEnd.x,
+              y1: this.areaEnd.y,
+            };
+            if (isBoxDrag(box)) {
+              const ids = unitsInBox(
+                this.state.world.units,
+                (u) => {
+                  const px = this.tilePixelPos(u.coord);
+                  return {
+                    x: (px.x - this.cam.x) * this.cam.zoom + this.cam.cx,
+                    y: (px.y - this.cam.y) * this.cam.zoom + this.cam.cy,
+                  };
+                },
+                box,
+              );
+              this.onUnitsBoxSelected?.(ids, e.shiftKey);
+            }
           }
           this.areaStart = null;
           this.areaEnd = null;

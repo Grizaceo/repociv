@@ -78,6 +78,7 @@ export function bindRts(
   });
 
   renderer.onUnitShiftClick = (unit) => rts.shiftClick(unit);
+  renderer.onUnitsBoxSelected = (ids, additive) => rts.boxSelect(ids, additive);
   renderer.setRtsOverlay(
     (id) => selection.size() > 1 && selection.has(id),
     (id) => groups.slotsOf(id),
