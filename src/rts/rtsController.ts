@@ -18,7 +18,7 @@ import { ControlGroups, isGroupSlot, type GroupSlot } from './controlGroups.ts';
 import { MultiSelection } from './selection.ts';
 import { AlertQueue, type RtsAlert } from './alertQueue.ts';
 
-export const DOUBLE_TAP_MS = 400;
+const DOUBLE_TAP_MS = 400;
 
 export interface RtsKeyEvent {
   key: string;
@@ -31,7 +31,7 @@ export interface RtsKeyEvent {
   preventDefault(): void;
 }
 
-export interface RtsCity {
+interface RtsCity {
   id: string;
   name: string;
   repoPath?: string;

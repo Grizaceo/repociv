@@ -122,7 +122,7 @@ export function subscribeWorkingUnits(fn: () => void): () => void {
   _workingSubscribers.add(fn);
   return () => _workingSubscribers.delete(fn);
 }
-export function notifyWorkingUnitsChanged(): void {
+function notifyWorkingUnitsChanged(): void {
   for (const fn of _workingSubscribers) fn();
 }
 export function setUnitWorking(unitId: string, isWorking: boolean): void {
@@ -141,7 +141,7 @@ export function setUnitWorking(unitId: string, isWorking: boolean): void {
 // `subscribe` in GameState notifies on *any* mutation, so the set is
 // always close to current; using a single pass through units keeps
 // it O(n) per notify, which is fine for a Civ-scale unit count.
-export interface GameStateLike {
+interface GameStateLike {
   world: { units: Array<{ id: string; state: string }> };
 }
 export function syncWorkingUnitsFromGameState(state: GameStateLike): void {

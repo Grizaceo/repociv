@@ -18,7 +18,7 @@ import {
   type RtsAlert,
 } from './alertQueue.ts';
 
-export const PRACTICE_PREFIX = 'practice:';
+const PRACTICE_PREFIX = 'practice:';
 
 export interface PracticeAgent {
   id: string;
