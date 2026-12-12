@@ -145,7 +145,7 @@ export function setUnitWorking(unitId: string, isWorking: boolean): void {
 interface GameStateLike {
   world: { units: Array<{ id: string; state: string }> };
 }
-export function syncWorkingUnitsFromGameState(state: GameStateLike): void {
+function syncWorkingUnitsFromGameState(state: GameStateLike): void {
   let changed = false;
   const current = new Set<string>();
   for (const unit of state.world.units) {

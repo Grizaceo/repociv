@@ -6,7 +6,7 @@
 import { isLayerVisible, setLayer, subscribe } from '../layers.ts';
 import type { MapLayerId } from '../types.ts';
 
-export const TOGGLEABLE_LAYERS: ReadonlyArray<[MapLayerId, string]> = [
+const TOGGLEABLE_LAYERS: ReadonlyArray<[MapLayerId, string]> = [
   ['structure', 'Estructura (carpetas, edificios, maravillas)'],
   ['ops', 'Operaciones (tareas, aprobaciones, fallas) [H]'],
   ['security', 'Seguridad (alertas de perímetro)'],
