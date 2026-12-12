@@ -30,7 +30,16 @@ Endpoints:
   POST /                          — legacy unit_command / quest_add
 
 Uso:
-    python3 server/bridge.py
+    python3 -m server.bridge
+
+Layout (see docs/SERVER_ARCHITECTURE.md):
+  bridge.py            — env config, shared state, facades, re-exports, entrypoint
+  bridge_startup.py    — main(): startup/shutdown sequence
+  bridge_handler.py    — BridgeHandler: CORS, auth, limits, responses, dispatch
+  bridge_get_routes.py / bridge_post_routes.py — parameterised routes
+  bridge_commands.py   — Command Bus intake and dispatch
+  bridge_background.py — periodic scanners, crash recovery, heartbeats
+Shared state stays here; the other modules read it as `_b.NAME` at call time.
 """
 
 from __future__ import annotations
