@@ -70,6 +70,7 @@ def test_path_with_trailing_slash_passes(fake_state):
     out = rrs.resolve_selected_repo("ignored",
         str(Path(fake_state["activeRoot"]) / "CARCOSA") + "/")
     assert out is not None
+    assert out.rstrip("/").endswith("CARCOSA")
 
 
 def test_dotdot_is_rejected(fake_state):

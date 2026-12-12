@@ -222,13 +222,13 @@ def test_ws_auth_with_token():
         wsh.BRIDGE_WS_PORT = old_port
 
 
-@pytest.mark.skip(reason="Rate limit test is timing-sensitive; run manually")
-def test_ws_rate_limit(ws_server):
-    """Sending >60 messages in 60s triggers rate limit."""
+def test_ws_rate_limit(ws_server, monkeypatch):
+    """More than _RATE_LIMIT messages inside the window are refused."""
+    monkeypatch.setattr(wsh, "_RATE_LIMIT", 3)
     port = ws_server
     with websockets.sync.client.connect(f"ws://127.0.0.1:{port}", origin=_DEV_ORIGIN) as ws:
         ws.recv(timeout=5)  # auth_ok
-        for i in range(61):
+        for i in range(3):
             ws.send(json.dumps({"type": "ping"}))
             ws.recv(timeout=1)
         # Next message should be rate-limited

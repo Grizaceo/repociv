@@ -50,7 +50,7 @@ if __name__ == "__main__":
     # Alias the __main__ module to server.bridge to prevent duplicate loading and state bifurcation
     sys.modules["server.bridge"] = sys.modules["__main__"]
 
-from .sse_server import _fanout_sse, _register_sse_client, _unregister_sse_client, send_to_repociv  # noqa: F401 (_fanout_sse patched by tests)
+from .sse_server import _register_sse_client, _unregister_sse_client, send_to_repociv  # noqa: F401 (re-exported)
 # Re-exported for tests and external callers (`from server.bridge import ...`).
 # ruff wants the F401 suppression per-name, not on the closing paren.
 from .pending_tracker import (
