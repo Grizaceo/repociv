@@ -65,6 +65,7 @@ import { rtsOnPrimarySelect } from './rts/rtsBinding.ts';
 import { nextSessionUnitId, spawnAcceptedSession } from './ui/hudWiring/spawn.ts';
 import { buildAgentSessionCommand } from './ui/agentSessionStart.ts';
 import { bindChatAgentLocator } from './ui/chat/panel.ts';
+import { bindWorkingUnitsToGameState } from './ui/chat/state.ts';
 import { agentLocation } from './ui/agentLocation.ts';
 import { subscribeExternalSessionDirectory } from './ui/externalSessionDirectory.ts';
 import { bindAgentAttentionStrip } from './ui/agentAttentionStrip.ts';
@@ -1303,6 +1304,7 @@ async function bootstrap() {
     renderer.focusOnCoord(coord);
     renderer.flashIdleHighlight(coord);
   };
+  bindWorkingUnitsToGameState(state);
   bindChatAgentLocator((unitId) => {
     const unit = state.getUnit(unitId);
     if (unit) locateAgent(agentLocation(unit, state.world.cities));

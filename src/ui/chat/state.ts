@@ -113,8 +113,9 @@ export function setSidePanelCleanup(v: (() => void) | null): void {
 // ═══ Unit working-state tracking (chip indicator) ═══
 // `workingUnits` mirrors the set of unitIds currently in `state === 'working'`.
 // Chat modules (agentChip) read this to show/hide the spinner next to the
-// agent name in the top tab, regardless of which tab is active. The
-// subscription in panel.ts keeps this set in sync with the game state.
+// agent name in the top tab, regardless of which tab is active.
+// `bindWorkingUnitsToGameState` (called from main.ts) keeps this set in sync
+// with the game state.
 export const workingUnits = new Set<string>();
 
 const _workingSubscribers = new Set<() => void>();
@@ -165,4 +166,13 @@ export function syncWorkingUnitsFromGameState(state: GameStateLike): void {
     }
   }
   if (changed) notifyWorkingUnitsChanged();
+}
+
+/** Keep `workingUnits` in sync with the game state: one pass now, then one
+ *  per state notification. Returns the unsubscribe function. */
+export function bindWorkingUnitsToGameState(
+  state: GameStateLike & { subscribe(fn: () => void): () => void },
+): () => void {
+  syncWorkingUnitsFromGameState(state);
+  return state.subscribe(() => syncWorkingUnitsFromGameState(state));
 }
