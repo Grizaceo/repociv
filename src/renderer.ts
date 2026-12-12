@@ -228,6 +228,8 @@ export class Renderer {
   private _tilesYSortedSize = -1;
 
   onUnitSelect: ((unit: Unit | null) => void) | null = null;
+  /** RTS layer: Shift+click on an agent toggles it in the multi-selection. */
+  onUnitShiftClick: ((unit: Unit) => void) | null = null;
   onCitySelect: ((cityId: string) => void) | null = null;
   onTileInspect:
     ((cityName: string, coord: { q: number; r: number }, repoPath: string) => void) | null = null;
@@ -739,6 +741,9 @@ export class Renderer {
                 this.state.moveUnit(unit.id, coord);
               }
             }
+          } else if (unit && e.shiftKey && this.onUnitShiftClick) {
+            // Shift+short click on unit → toggle it in the RTS multi-selection
+            this.onUnitShiftClick(unit);
           } else if (unit) {
             // Short click on unit → select
             this.selectedUnit = unit;
@@ -1202,6 +1207,10 @@ export class Renderer {
     }
 
     const unit = this.unitAtPoint(coord, wx, wy);
+    if (unit && e.shiftKey && this.onUnitShiftClick) {
+      this.onUnitShiftClick(unit);
+      return;
+    }
     if (unit) {
       this.selectedUnit = unit;
       this.selectedCity = null;
@@ -2431,6 +2440,20 @@ export class Renderer {
   selectUnit(unit: Unit | null) {
     this.selectedUnit = unit;
     if (unit) this.selectedCity = null;
+  }
+
+  /** RTS layer: flash an expanding ring on the minimap at an axial hex. */
+  pingMinimap(coord: import('./hex.ts').Axial, color?: string): void {
+    this.minimapR.ping(coord, color);
+  }
+
+  /** RTS layer: hooks the unit renderer reads to draw selection rings and group badges. */
+  setRtsOverlay(
+    selected: (id: string) => boolean,
+    groups: (id: string) => readonly number[],
+  ): void {
+    this.unitR.rtsSelected = selected;
+    this.unitR.rtsGroups = groups;
   }
 
   // Kept for minimap wiring (main.ts uses Renderer.minimapClick)
