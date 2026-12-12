@@ -22,6 +22,7 @@ import { logEvent } from './hud.ts';
 import { mountRtsHud } from './rtsHud.ts';
 import { trackHotkey } from './analytics.ts';
 import type { BatcherStats } from '../rts/eventBatcher.ts';
+import { PracticeSession } from '../rts/practiceSession.ts';
 
 function safeStorage(): GroupStorage | null {
   try {
@@ -84,10 +85,38 @@ export function bindRts(
     (id) => groups.slotsOf(id),
   );
 
+  // Practice drills raise fake alerts on the agents already on the map; they
+  // never reach the bridge or touch game state (see rts/practice.ts).
+  const practice = new PracticeSession({
+    alerts,
+    agents: () =>
+      state.viewMode === 'local'
+        ? []
+        : state.world.units.filter((u) => !u.hidden).map((u) => ({ id: u.id, coord: u.coord })),
+    now: () => Date.now(),
+    every: (ms, fn) => {
+      const id = window.setInterval(fn, ms);
+      return () => window.clearInterval(id);
+    },
+    onRaised: (alert) => {
+      if (alert.coord) renderer.pingMinimap(alert.coord, SEVERITY_COLOR[alert.severity]);
+    },
+    log: (msg) => logEvent(msg, 'info'),
+  });
+
   mountRtsHud(state, rts, {
     cityName: (unit) => cityById(unit.cityId)?.name ?? '',
     sendCommand,
+    practice,
   });
+  // ?practica=1 starts a drill once the map has loaded agents.
+  try {
+    if (new URLSearchParams(window.location.search).get('practica') === '1') {
+      window.setTimeout(() => practice.start(), 3000);
+    }
+  } catch {
+    /* no location (tests) */
+  }
 
   // Console handle for dogfooding: __repocivRts.attention() gives the metric.
   (window as unknown as Record<string, unknown>)['__repocivRts'] = {
@@ -96,6 +125,10 @@ export function bindRts(
     groups: () => Object.fromEntries(groups.usedSlots().map((s) => [s, groups.get(s)])),
     frames: () => renderer.pacer.stats(),
     events: () => batcherStats?.() ?? null,
+    practice: {
+      start: () => practice.start(),
+      stop: () => practice.stop(),
+    },
   };
   return rts;
 }

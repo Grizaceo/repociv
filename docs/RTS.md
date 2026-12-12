@@ -36,6 +36,8 @@ guardas de diálogo, paleta y campo de texto, igual que el resto de los atajos.
 | `src/rts/controlGroups.ts` | Nueve grupos de ids, persistidos en `localStorage` (`repociv.rts.groups.v1`). Ignora miembros que ya no están en el mapa. |
 | `src/rts/selection.ts` | Selección múltiple, al lado del agente primario de `GameState` (no lo reemplaza). |
 | `src/rts/alertQueue.ts` | Clasificador evento → alerta y la cola. Solo eventos del bridge, nada inferido del silencio. Mide el tiempo de atención. |
+| `src/rts/practice.ts`, `src/rts/practiceSession.ts` | Modo práctica: alertas falsas, puntaje y reloj. Sin DOM. |
+| `src/rts/boxSelect.ts` | Qué agentes caen dentro del recuadro de `Ctrl`+arrastrar. |
 | `src/rts/rtsController.ts` | Los verbos: teclas, grupos, salto a alerta, Shift+clic, órdenes en lote. Sin DOM. |
 | `src/rts/hudModel.ts` | Datos para el HUD (filas de alertas, tarjetas por agente, textos en español). |
 | `src/rts/rtsBinding.ts` | Punto único que llaman `hotkeys.ts` y el clic del canvas. |
@@ -82,6 +84,17 @@ opción del menú contextual.
 de las últimas 100 alertas atendidas. El mismo número aparece al pie de la lista
 de alertas. Para comparar contra `main`, medir unos días de uso normal con la
 capa y anotar la mediana.
+
+## Modo práctica
+
+Para entrenar los atajos sin agentes reales ni gasto.
+
+- Botón **Práctica** abajo a la izquierda (o `?practica=1` en la URL, o `__repocivRts.practice.start()` en la consola). Dura 90 s y se puede detener antes.
+- Saca alertas falsas sobre los agentes que ya están en el mapa: aprobaciones, misiones fallidas, contexto agotado y misiones terminadas. Al principio cada ~6 s y al final cada ~2 s.
+- Se atienden igual que las reales: `L`, clic en la alerta, seleccionar el agente o su grupo, recuadro con `Ctrl`.
+- Al terminar muestra cuántas atendiste, las críticas y la mediana y p90 del tiempo de atención. Las misiones terminadas (info) no cuentan.
+- Nada sale al bridge ni cambia el estado del juego: las alertas van solo a la cola RTS con clave `practice:` y se borran al terminar. La métrica real no las cuenta, y el envío en lote queda desactivado mientras dura la práctica.
+- Botón **Atajos**: hoja con las teclas RTS; se abre sola al empezar una práctica.
 
 ## Hito 3: render incremental y lote de eventos
 

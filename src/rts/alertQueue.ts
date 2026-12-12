@@ -180,6 +180,15 @@ export class AlertQueue {
     return true;
   }
 
+  /** Remove every alert that matches (e.g. a finished practice drill). */
+  resolveWhere(pred: (a: RtsAlert) => boolean): number {
+    const before = this.alerts.length;
+    this.alerts = this.alerts.filter((a) => !pred(a));
+    const removed = before - this.alerts.length;
+    if (removed) this.emit();
+    return removed;
+  }
+
   all(): readonly RtsAlert[] {
     return this.alerts;
   }
@@ -198,8 +207,11 @@ export class AlertQueue {
     const alert = this.alerts.find((a) => a.id === id);
     if (!alert || alert.attendedAt !== null) return alert ?? null;
     alert.attendedAt = this.now();
-    this.latencies.push(alert.attendedAt - alert.at);
-    if (this.latencies.length > this.latencyCap) this.latencies.shift();
+    // Practice drills keep their own score; the real metric only counts real alerts.
+    if (!alert.key.startsWith('practice:')) {
+      this.latencies.push(alert.attendedAt - alert.at);
+      if (this.latencies.length > this.latencyCap) this.latencies.shift();
+    }
     this.emit();
     return alert;
   }

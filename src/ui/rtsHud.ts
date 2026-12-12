@@ -3,6 +3,8 @@
 //   #rts-alerts     newest alerts from the bridge event bus, L or click to jump
 //   #rts-groups     the control groups in use, click to select
 //   #rts-selection  one card per selected agent + batch orders (2+ selected)
+//   #rts-practice   practice drill toggle, cheat sheet toggle, drill status
+//   #rts-cheatsheet the RTS keys, shown on demand and during practice
 // All text goes through textContent. Data shaping lives in rts/hudModel.ts.
 
 import type { GameState } from '../game.ts';
@@ -11,11 +13,24 @@ import type { CommandDraft, CommandResponse } from '../commandSchema.ts';
 import { isCommandable, type RtsController } from '../rts/rtsController.ts';
 import { agentCards, alertRows, formatAttention, SEVERITY_COLOR } from '../rts/hudModel.ts';
 import { registerPoll } from './pollScheduler.ts';
+import type { PracticeSession } from '../rts/practiceSession.ts';
 
 export interface RtsHudDeps {
   cityName(unit: Unit): string;
   sendCommand(draft: CommandDraft): Promise<CommandResponse>;
+  practice?: PracticeSession;
 }
+
+/** The RTS keys, in the order a new player needs them. */
+export const CHEATSHEET: ReadonlyArray<[string, string]> = [
+  ['L', 'Ir a la última alerta sin atender'],
+  ['Shift+clic', 'Sumar o quitar un agente de la selección'],
+  ['Ctrl+arrastrar', 'Seleccionar con un recuadro (Ctrl+Shift suma)'],
+  ['Alt+Shift+1…9', 'Guardar la selección como grupo'],
+  ['Shift+1…9', 'Seleccionar el grupo (también Alt+1…9)'],
+  ['Shift+1…9 ×2', 'Centrar la cámara en el grupo'],
+  ['Esc', 'Soltar la selección'],
+];
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -38,7 +53,38 @@ export function mountRtsHud(state: GameState, rts: RtsController, deps: RtsHudDe
   const selectionBox = el('section');
   selectionBox.id = 'rts-selection';
   selectionBox.setAttribute('aria-label', 'Agentes seleccionados');
-  document.body.append(alertsBox, groupsBar, selectionBox);
+  const practiceBar = el('div');
+  practiceBar.id = 'rts-practice';
+  const practiceBtn = el('button', 'rts-btn');
+  practiceBtn.type = 'button';
+  const sheetBtn = el('button', 'rts-btn', 'Atajos');
+  sheetBtn.type = 'button';
+  sheetBtn.setAttribute('aria-controls', 'rts-cheatsheet');
+  const practiceStatus = el('span', 'rts-practice-status');
+  practiceStatus.setAttribute('role', 'status');
+  practiceBar.append(practiceBtn, sheetBtn, practiceStatus);
+  const sheet = el('section');
+  sheet.id = 'rts-cheatsheet';
+  sheet.setAttribute('aria-label', 'Atajos RTS');
+  const sheetList = el('dl');
+  for (const [keys, what] of CHEATSHEET) sheetList.append(el('dt', '', keys), el('dd', '', what));
+  sheet.append(el('strong', '', 'Atajos RTS'), sheetList);
+  sheet.hidden = true;
+  let sheetOpen = false;
+  sheetBtn.addEventListener('click', () => {
+    sheetOpen = !sheetOpen;
+    paintPractice();
+  });
+  practiceBtn.addEventListener('click', () => {
+    const practice = deps.practice;
+    if (!practice) return;
+    if (practice.running) practice.stop();
+    else if (practice.start()) sheetOpen = true;
+    paintPractice();
+  });
+  if (!deps.practice) practiceBtn.hidden = true;
+
+  document.body.append(alertsBox, groupsBar, selectionBox, practiceBar, sheet);
 
   // Batch composer state survives repaints; only the cards are rebuilt.
   const composer = el('form', 'rts-batch');
@@ -66,8 +112,28 @@ export function mountRtsHud(state: GameState, rts: RtsController, deps: RtsHudDe
       : confirming
         ? `Confirmar envío a ${n}`
         : `Enviar a ${n}`;
-    sendBtn.disabled = sending || n === 0;
+    // Practice alerts sit on real agents: no real orders while a drill runs.
+    const drilling = deps.practice?.running ?? false;
+    sendBtn.disabled = sending || n === 0 || drilling;
+    sendBtn.title = drilling ? 'Envío desactivado durante la práctica' : '';
   };
+
+  function paintPractice(): void {
+    const practice = deps.practice;
+    const running = practice?.running ?? false;
+    practiceBtn.textContent = running ? 'Detener práctica' : 'Práctica';
+    practiceBtn.classList.toggle('rts-btn-primary', running);
+    sheetBtn.setAttribute('aria-expanded', String(sheetOpen));
+    sheet.hidden = !sheetOpen;
+    if (running && practice) {
+      const left = Math.ceil(practice.remainingMs() / 1000);
+      const { raised, attended } = practice.liveScore();
+      practiceStatus.textContent = `${left} s · ${attended}/${raised} atendidas`;
+    } else {
+      practiceStatus.textContent = practice?.lastResult() ?? '';
+    }
+    paintSendButton();
+  }
   missionInput.addEventListener('input', () => {
     confirming = false;
     paintSendButton();
@@ -219,12 +285,14 @@ export function mountRtsHud(state: GameState, rts: RtsController, deps: RtsHudDe
       paintAlerts();
       paintGroups();
       paintSelection();
+      paintPractice();
     });
   };
   const offs = [
     rts.alerts.subscribe(schedule),
     rts.groups.subscribe(schedule),
     rts.selection.subscribe(schedule),
+    ...(deps.practice ? [deps.practice.subscribe(schedule)] : []),
     // Ages, states and fatigue drift without events: a slow repaint keeps them honest.
     registerPoll('rts:hud', schedule, 1000, { immediate: true }),
   ];
@@ -233,5 +301,7 @@ export function mountRtsHud(state: GameState, rts: RtsController, deps: RtsHudDe
     alertsBox.remove();
     groupsBar.remove();
     selectionBox.remove();
+    practiceBar.remove();
+    sheet.remove();
   };
 }
