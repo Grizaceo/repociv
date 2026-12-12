@@ -91,7 +91,7 @@ import { recordGesture } from './directiveLearner.ts';
 import { tileKey } from './types.ts';
 import type { LocalRoom, LocalNpc } from './types.ts';
 import { clearChat } from './ui/chat.ts';
-import { openOnboardingPanel } from './ui/onboardingPanel.ts';
+import { openOnboardingPanel } from './ui/onboardingGate.ts';
 import { mountHermesStatusBanner } from './ui/hermesStatusBanner.ts';
 import { axialToPixel } from './hex.ts';
 import { sharedIdleFinder } from './ui/idleAgentFinder.ts';
