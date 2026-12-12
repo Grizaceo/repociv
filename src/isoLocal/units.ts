@@ -6,13 +6,7 @@ import { drawIsoPrism as renderIsoPrism } from '../isoOfficeRenderer.ts';
 import { monoFont } from '../isoRenderStyle.ts';
 import { worldToScreen } from '../hex.ts';
 import { activityGlyphFor, ACTIVITY_TTL_MS } from '../localActivity.ts';
-import {
-  ISO_HELMET,
-  ISO_SELECTION,
-  ISO_SHADOW,
-  IsoRenderState,
-  isoProject,
-} from './shared.ts';
+import { ISO_HELMET, ISO_SELECTION, ISO_SHADOW, IsoRenderState, isoProject } from './shared.ts';
 
 /** True when the unit is mid-walk along its current path. */
 export function isUnitMoving(unit: LocalUnit): boolean {
