@@ -51,281 +51,45 @@ import glob
 import json
 import os
 import re
-import subprocess
 import threading
 import time
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Any, Callable, Iterable, Protocol, Sequence
 
 from server import session_liveness, session_reply, session_resume, transcript_work
-
-SendFn = Callable[[dict[str, Any]], None]
-LivenessFn = Callable[[], session_liveness.Liveness]
-RepoPathsFn = Callable[[], list[str]]
-RunFn = Callable[[list[str]], str]
-
-CAPITAL_ID = "capital"  # src/map.ts CAPITAL_ID
-_REPOCIV_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SESSIONS_LIMIT = 50  # `agent sessions` is ordered by updated_at DESC
-_HISTORY_LIMIT = 300
-_EVENT_PAGE = 100  # `suv agent session --limit` max
-_MAX_EVENT_PAGES = 30
-_IMPORT_MIN_INTERVAL_S = 5.0
-_CHAT_ROLES = {"prompt": "user", "response": "assistant"}
-_NATIVE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{7,79}$")
-_WORK_RECENT = 12  # latest in-repo folder mentions that vote for where a session works
-_WORK_MIN_HITS = 3  # votes one repo needs before it outranks a cwd inside a repo
-
-# Suvadu agent id → unitType from the bridgeSchema.ts picklist.
-_UNIT_TYPES = {"claude-code": "claude", "claude": "claude", "codex": "codex"}
-_DEFAULT_UNIT_TYPE = "scout"
-
-
-class SourceError(Exception):
-    """A source could not be read. ``str(err)`` is a short code safe for /health."""
-
-
-class SuvaduError(SourceError):
-    """A `suv` call failed."""
-
-
-# ─── Config ──────────────────────────────────────────────────────────────────
-def _env_float(name: str, default: float, minimum: float) -> float:
-    try:
-        value = float(os.environ.get(name, "") or default)
-    except ValueError:
-        value = default
-    return max(minimum, value)
-
-
-@dataclass(frozen=True)
-class TrackerConfig:
-    bin_path: str
-    poll_s: float = 30.0
-    window_s: float = 600.0  # last activity older than this → despawn
-    working_s: float = 120.0  # last activity fresher than this → working, else idle
-    recent_s: float = 86400.0  # sessions listed in the Agents panel (chat access)
-    timeout_s: float = 5.0
-    enabled: bool = True
-
-    @classmethod
-    def from_env(cls) -> TrackerConfig:
-        window_s = _env_float("REPOCIV_EXT_AGENTS_WINDOW_MIN", 10.0, 1.0) * 60
-        working_s = _env_float("REPOCIV_EXT_AGENTS_WORKING_MIN", 2.0, 0.5) * 60
-        recent_s = _env_float("REPOCIV_EXT_AGENTS_RECENT_H", 24.0, 0.5) * 3600
-        return cls(
-            bin_path=os.path.expanduser(os.environ.get("SUVADU_BIN", "") or "~/.cargo/bin/suv"),
-            poll_s=_env_float("REPOCIV_EXT_AGENTS_POLL_S", 30.0, 5.0),
-            window_s=window_s,
-            working_s=min(working_s, window_s),
-            recent_s=max(recent_s, window_s),
-            enabled=os.environ.get("REPOCIV_EXT_AGENTS", "1").lower() not in ("0", "false", "no"),
-        )
-
-
-# ─── CLI ─────────────────────────────────────────────────────────────────────
-def run_suv(bin_path: str, args: list[str], timeout_s: float) -> str:
-    """Run ``suv <args>`` without a shell; return stdout or raise SuvaduError."""
-    try:
-        proc = subprocess.run(
-            [bin_path, *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
-    except FileNotFoundError as exc:
-        raise SuvaduError("binary_not_found") from exc
-    except PermissionError as exc:
-        raise SuvaduError("binary_not_executable") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise SuvaduError("timeout") from exc
-    except OSError as exc:
-        raise SuvaduError("os_error") from exc
-    if proc.returncode != 0:
-        raise SuvaduError(f"exit_{proc.returncode}")
-    return proc.stdout
-
-
-# ─── Parsing ─────────────────────────────────────────────────────────────────
-@dataclass(frozen=True)
-class Observation:
-    """One agent session as seen in a poll. Metadata only."""
-
-    session_id: str
-    agent: str
-    native_id: str
-    cwd: str
-    model: str
-    first_activity_ms: int
-    last_activity_ms: int
-    command_count: int
-    event_count: int
-    total_tokens: int | None
-    parent_id: str | None = None
-    imported: bool = True  # False: seen only through the history heartbeat
-    # Set by sources other than Suvadu; the defaults describe a Suvadu session.
-    source: str = "suvadu"
-    unit_id: str = ""  # "" → unit_id_for(agent, native_id)
-    unit_type: str = ""  # "" → unit_type_for(agent)
-    label: str = ""  # "" → "<agent> · <model>"
-    section: str = ""  # "" → map + Activos; "cron" / "gateway" → panel only
-    ended: bool = False  # the source knows the session is over → off the map
-    profile: str = ""
-    origin: str = ""  # how the session was started (Hermes: cli, desktop, cron…)
-    # Folders the session's own recent activity touched, newest first, one per
-    # mention (Hermes tool calls). Where it works now, which the launch cwd
-    # (often ~, or nothing on desktop) does not tell.
-    work_dirs: tuple[str, ...] = ()
-    # Set by the tracker, not by the sources: is a process still holding this
-    # session? None when it could not be told (see server/session_liveness.py).
-    live: bool | None = None
-    position_city_id: str = ""
-    position_repo: str = ""
-    position_at_ms: int = 0
-    related_native_ids: tuple[str, ...] = ()  # source-verified compression lineage only
-
-
-def _as_int(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        return int(value)
-    if isinstance(value, str):
-        try:
-            return int(value)
-        except ValueError:
-            return None
-    return None
-
-
-def _str(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def parse_sessions(raw: str) -> list[Observation]:
-    """Parse ``suv agent sessions`` JSON. Malformed rows are skipped."""
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise SuvaduError("bad_json") from exc
-    rows = data.get("sessions") if isinstance(data, dict) else None
-    if not isinstance(rows, list):
-        raise SuvaduError("bad_json")
-    out: list[Observation] = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        session_id = row.get("id")
-        agent = row.get("agent")
-        last = _as_int(row.get("last_activity_at"))
-        if not isinstance(session_id, str) or not isinstance(agent, str) or last is None:
-            continue
-        native = row.get("native_id")
-        usage = row.get("usage")
-        out.append(
-            Observation(
-                session_id=session_id,
-                agent=agent,
-                native_id=native if isinstance(native, str) and native else _native_of(session_id),
-                cwd=_str(row.get("cwd")),
-                model=_str(row.get("model")),
-                first_activity_ms=_as_int(row.get("first_activity_at")) or last,
-                last_activity_ms=last,
-                command_count=_as_int(row.get("command_count")) or 0,
-                event_count=_as_int(row.get("event_count")) or 0,
-                total_tokens=_as_int(usage.get("total_tokens")) if isinstance(usage, dict) else None,
-                parent_id=_str(row.get("parent_id")) or None,
-            )
-        )
-    return out
-
-
-@dataclass
-class _Beat:
-    agent: str
-    cwd: str
-    first_ms: int
-    last_ms: int
-    count: int
-
-
-def parse_history(raw: str) -> dict[str, _Beat]:
-    """Group ``suv history --json`` agent lines by session id.
-
-    Reads only session_id / executor / cwd / started_at — never ``command``.
-    """
-    beats: dict[str, _Beat] = {}
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(entry, dict) or entry.get("executor_type") != "agent":
-            continue
-        session_id = entry.get("session_id")
-        agent = entry.get("executor")
-        ts = _as_int(entry.get("started_at"))
-        if not isinstance(session_id, str) or not session_id or not isinstance(agent, str) or ts is None:
-            continue
-        cwd = _str(entry.get("cwd"))
-        beat = beats.get(session_id)
-        if beat is None:
-            beats[session_id] = _Beat(agent=agent, cwd=cwd, first_ms=ts, last_ms=ts, count=1)
-            continue
-        beat.count += 1
-        beat.first_ms = min(beat.first_ms, ts)
-        if ts > beat.last_ms:
-            beat.last_ms = ts
-            beat.cwd = cwd or beat.cwd
-    return beats
-
-
-def _native_of(session_id: str) -> str:
-    """Suvadu ids are ``<prefix>-<native_id>`` (claude-…, codex-…, cursor-…)."""
-    return session_id.split("-", 1)[1] if "-" in session_id else session_id
-
-
-def merge(sessions: list[Observation], beats: dict[str, _Beat]) -> list[Observation]:
-    """Refresh sessions with their live heartbeat; add sessions not imported yet."""
-    out: list[Observation] = []
-    seen: set[str] = set()
-    for obs in sessions:
-        seen.add(obs.session_id)
-        beat = beats.get(obs.session_id)
-        if beat is not None and beat.last_ms > obs.last_activity_ms:
-            obs = replace(
-                obs,
-                last_activity_ms=beat.last_ms,
-                command_count=max(obs.command_count, beat.count),
-            )
-        out.append(obs)
-    for session_id, beat in beats.items():
-        if session_id in seen:
-            continue
-        out.append(
-            Observation(
-                session_id=session_id,
-                agent=beat.agent,
-                native_id=_native_of(session_id),
-                cwd=beat.cwd,
-                model="",
-                first_activity_ms=beat.first_ms,
-                last_activity_ms=beat.last_ms,
-                command_count=beat.count,
-                event_count=0,
-                total_tokens=None,
-                imported=False,
-            )
-        )
-    return out
+from server.suvadu_parse import (  # noqa: E402,F401  (re-exported; moved out of this module)
+    SendFn,
+    LivenessFn,
+    RepoPathsFn,
+    RunFn,
+    CAPITAL_ID,
+    _REPOCIV_ROOT,
+    _SESSIONS_LIMIT,
+    _HISTORY_LIMIT,
+    _EVENT_PAGE,
+    _MAX_EVENT_PAGES,
+    _IMPORT_MIN_INTERVAL_S,
+    _CHAT_ROLES,
+    _NATIVE_RE,
+    _WORK_RECENT,
+    _WORK_MIN_HITS,
+    _UNIT_TYPES,
+    _DEFAULT_UNIT_TYPE,
+    SourceError,
+    SuvaduError,
+    _env_float,
+    TrackerConfig,
+    run_suv,
+    Observation,
+    _as_int,
+    _str,
+    parse_sessions,
+    _Beat,
+    parse_history,
+    _native_of,
+    merge,
+)
 
 
 # ─── Mapping ─────────────────────────────────────────────────────────────────
@@ -357,7 +121,9 @@ def _enclosing_git_repo(path: str) -> str | None:
 _Candidate = tuple[str, str, bool]  # (canonical path, path as given, is RepoCiv's own checkout)
 
 
-def city_candidates(repo_paths: Iterable[str], *, home_repo: str = _REPOCIV_ROOT) -> list[_Candidate]:
+def city_candidates(
+    repo_paths: Iterable[str], *, home_repo: str = _REPOCIV_ROOT
+) -> list[_Candidate]:
     """Canonicalise the repo list once per poll (realpath is a syscall per path)."""
     out: list[_Candidate] = []
     for raw in repo_paths:
@@ -429,7 +195,9 @@ def work_place(path: str, candidates: list[_Candidate]) -> tuple[str, str] | Non
     return encode_repo_id(root), os.path.basename(root)
 
 
-def busiest(places: Sequence[tuple[str, str]], min_hits: int = _WORK_MIN_HITS) -> tuple[str, str] | None:
+def busiest(
+    places: Sequence[tuple[str, str]], min_hits: int = _WORK_MIN_HITS
+) -> tuple[str, str] | None:
     """The place most of ``places`` (newest first) name, from ``min_hits``;
     a tie goes to the one named most recently."""
     counts = Counter(places)  # insertion order = newest first; max keeps the first
@@ -600,11 +368,16 @@ class SuvaduSource:
         except Exception:
             owned = frozenset()
         if owned:
+
             def mine(session: str | None) -> bool:
                 return bool(session) and (session in owned or _native_of(session or "") in owned)
 
             # Skip RepoCiv's own missions and the subagents they spawned.
-            observations = [obs for obs in observations if obs.native_id not in owned and not mine(obs.parent_id)]
+            observations = [
+                obs
+                for obs in observations
+                if obs.native_id not in owned and not mine(obs.parent_id)
+            ]
         return self._with_work_dirs(observations)
 
     def _with_work_dirs(self, observations: list[Observation]) -> list[Observation]:
@@ -628,7 +401,9 @@ class SuvaduSource:
             out.append(replace(obs, work_dirs=memo[1]))
         # Sessions (and transcripts) gone from the list drop out of both caches.
         self._work = work
-        self._transcripts = {o.session_id: t for o in observations if (t := self._transcripts.get(o.session_id))}
+        self._transcripts = {
+            o.session_id: t for o in observations if (t := self._transcripts.get(o.session_id))
+        }
         return out
 
     def _transcript(self, obs: Observation) -> str | None:
@@ -666,16 +441,27 @@ class SuvaduSource:
             head = json.loads(self._run(["agent", "session", session_id, "--limit", "1"]))
             total = _as_int((head.get("session") or {}).get("event_count")) or 0
         except (ValueError, AttributeError) as exc:
-            raise SuvaduError("bad_json") from exc  # SuvaduError itself (e.g. not imported) propagates
+            raise SuvaduError(
+                "bad_json"
+            ) from exc  # SuvaduError itself (e.g. not imported) propagates
         out: dict[str, Any] = {}
         messages: list[dict[str, Any]] = []
         offset = max(0, total - _EVENT_PAGE)
         try:
             for _ in range(_MAX_EVENT_PAGES):
-                page = json.loads(self._run([
-                    "agent", "session", session_id,
-                    "--limit", str(_EVENT_PAGE), "--offset", str(offset),
-                ]))
+                page = json.loads(
+                    self._run(
+                        [
+                            "agent",
+                            "session",
+                            session_id,
+                            "--limit",
+                            str(_EVENT_PAGE),
+                            "--offset",
+                            str(offset),
+                        ]
+                    )
+                )
                 batch = [m for m in map(_chat_message, page.get("events") or []) if m]
                 messages = batch + messages
                 if len(messages) >= limit or offset == 0:
@@ -801,7 +587,9 @@ class ExternalAgentTracker:
         if not result.get("accepted") or not self._writer_lock.acquire(blocking=False):
             return result
         try:
-            observations = self._with_liveness([obs for seen in self._last_obs.values() for obs in seen])
+            observations = self._with_liveness(
+                [obs for seen in self._last_obs.values() for obs in seen]
+            )
             for event in self.reconcile(observations, now_ms, repo_paths):
                 try:
                     self._send(event)
@@ -850,7 +638,9 @@ class ExternalAgentTracker:
         """Diff the desired unit set against what is on the map; return events."""
         from server import claude_sessions
 
-        observations = self._positions.overlay(observations, now_ms, owned_ids=claude_sessions.owned_ids())
+        observations = self._positions.overlay(
+            observations, now_ms, owned_ids=claude_sessions.owned_ids()
+        )
         window_ms = self.config.window_s * 1000
         working_ms = self.config.working_s * 1000
         desired: dict[str, Observation] = {}
@@ -894,7 +684,9 @@ class ExternalAgentTracker:
         with self._lock:
             for session_id in list(self._units):
                 if session_id not in desired:
-                    events.append({"type": "unit_despawn", "unit": self._units.pop(session_id)["unit"]})
+                    events.append(
+                        {"type": "unit_despawn", "unit": self._units.pop(session_id)["unit"]}
+                    )
 
             for session_id, obs in desired.items():
                 city_id, repo = city_of(obs)
@@ -972,29 +764,31 @@ class ExternalAgentTracker:
                 active, state = True, derive_state(age_ms, working_ms, obs.live)
             else:
                 active, state = False, "inactive"
-            rows.append({
-                "sessionId": obs.session_id,
-                "source": obs.source,
-                "agent": obs.agent,
-                "profile": obs.profile,
-                "origin": obs.origin,
-                "section": obs.section,
-                "model": obs.model,
-                "repo": repo,
-                "cityId": city_id,
-                "active": active,
-                "state": state,
-                "unit": rec["unit"] if rec is not None else None,
-                "unitType": _unit_type(obs),
-                "firstActivityAt": obs.first_activity_ms,
-                "lastActivityAt": obs.last_activity_ms,
-                "commandCount": obs.command_count,
-                "eventCount": obs.event_count,
-                "totalTokens": obs.total_tokens,
-                "subagent": obs.parent_id is not None,
-                "imported": obs.imported,
-                "liveChat": self._chat_capability(obs),
-            })
+            rows.append(
+                {
+                    "sessionId": obs.session_id,
+                    "source": obs.source,
+                    "agent": obs.agent,
+                    "profile": obs.profile,
+                    "origin": obs.origin,
+                    "section": obs.section,
+                    "model": obs.model,
+                    "repo": repo,
+                    "cityId": city_id,
+                    "active": active,
+                    "state": state,
+                    "unit": rec["unit"] if rec is not None else None,
+                    "unitType": _unit_type(obs),
+                    "firstActivityAt": obs.first_activity_ms,
+                    "lastActivityAt": obs.last_activity_ms,
+                    "commandCount": obs.command_count,
+                    "eventCount": obs.event_count,
+                    "totalTokens": obs.total_tokens,
+                    "subagent": obs.parent_id is not None,
+                    "imported": obs.imported,
+                    "liveChat": self._chat_capability(obs),
+                }
+            )
         return rows, listed
 
     @staticmethod
@@ -1062,7 +856,9 @@ class ExternalAgentTracker:
             obs = self._listed.get(session_id)
         return replace(obs) if obs is not None else None
 
-    def send_live_chat(self, session_id: str, text: Any, request_id: str) -> tuple[int, dict[str, Any]]:
+    def send_live_chat(
+        self, session_id: str, text: Any, request_id: str
+    ) -> tuple[int, dict[str, Any]]:
         obs = self.observation(session_id)
         if obs is None:
             return 404, {"error": "unknown_session", "sessionId": session_id}
@@ -1148,7 +944,9 @@ class ExternalAgentTracker:
         except Exception:
             return "failed"
 
-    def chat(self, session_id: str, *, limit: int = 80, refresh: bool = False) -> tuple[int, dict[str, Any]]:
+    def chat(
+        self, session_id: str, *, limit: int = 80, refresh: bool = False
+    ) -> tuple[int, dict[str, Any]]:
         """Last ``limit`` chat messages of a listed session, oldest first."""
         with self._lock:
             row = next((dict(r) for r in self._rows if r["sessionId"] == session_id), None)
@@ -1157,7 +955,12 @@ class ExternalAgentTracker:
             return 404, {"error": "unknown_session", "sessionId": session_id}
         obs, source = found
         limit = max(1, min(limit, 400))
-        body: dict[str, Any] = {"session": row, "messages": [], "hasMore": False, "available": False}
+        body: dict[str, Any] = {
+            "session": row,
+            "messages": [],
+            "hasMore": False,
+            "available": False,
+        }
         if refresh:
             body["refresh"] = self.refresh_transcript(session_id)
         try:
