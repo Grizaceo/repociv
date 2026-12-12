@@ -67,6 +67,8 @@ import {
   resolveLocalScene3DEnabled,
 } from './three/renderMode.ts';
 import { terrainElevation } from './isoHex.ts';
+import { FramePacer, cameraSignature } from './rts/framePacer.ts';
+import { isBoxDrag, unitsInBox } from './rts/boxSelect.ts';
 import {
   CAMERA_TILT,
   ORBIT_MMB_SENSITIVITY,
@@ -157,7 +159,8 @@ export class Renderer {
   private _mapEditorPainting = false;
 
   // ─── Fase 5: Spatial gesture state ────────────────────────────────────────
-  private gestureMode: 'camera_pan' | 'camera_orbit' | 'unit_drag' | 'area_select' | 'route' =
+  private gestureMode:
+    'camera_pan' | 'camera_orbit' | 'unit_drag' | 'area_select' | 'box_select' | 'route' =
     'camera_pan';
   private draggedUnit: Unit | null = null;
   private routeFromCity: { tile: Tile; coord: Axial } | null = null;
@@ -228,6 +231,10 @@ export class Renderer {
   private _tilesYSortedSize = -1;
 
   onUnitSelect: ((unit: Unit | null) => void) | null = null;
+  /** RTS layer: Shift+click on an agent toggles it in the multi-selection. */
+  onUnitShiftClick: ((unit: Unit) => void) | null = null;
+  /** RTS: Ctrl+drag box select. Ids nearest the drag start first; additive with Shift. */
+  onUnitsBoxSelected: ((ids: string[], additive: boolean) => void) | null = null;
   onCitySelect: ((cityId: string) => void) | null = null;
   onTileInspect:
     ((cityName: string, coord: { q: number; r: number }, repoPath: string) => void) | null = null;
@@ -590,6 +597,15 @@ export class Renderer {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.camStart = { x: this.cam.x, y: this.cam.y };
 
+      // Priority 0 (RTS): Ctrl/Cmd + drag = box select agents, even from a unit.
+      if ((e.ctrlKey || e.metaKey) && this.onUnitsBoxSelected) {
+        this.gestureMode = 'box_select';
+        this.areaStart = { x: wx, y: wy };
+        this.areaEnd = { x: wx, y: wy };
+        this.isDragging = false;
+        return;
+      }
+
       // Priority 1: unit drag (unit under cursor — its slot when it shares the
       // hex; the centre of a city hex is the city, see unitAtPoint)
       const unitHere = this.unitAtPoint(coord, wx, wy);
@@ -678,7 +694,10 @@ export class Renderer {
         }
       }
 
-      if (this.gestureMode === 'area_select' && this.areaStart) {
+      if (
+        (this.gestureMode === 'area_select' || this.gestureMode === 'box_select') &&
+        this.areaStart
+      ) {
         this.areaEnd = { x: wx, y: wy };
       }
 
@@ -739,6 +758,9 @@ export class Renderer {
                 this.state.moveUnit(unit.id, coord);
               }
             }
+          } else if (unit && e.shiftKey && this.onUnitShiftClick) {
+            // Shift+short click on unit → toggle it in the RTS multi-selection
+            this.onUnitShiftClick(unit);
           } else if (unit) {
             // Short click on unit → select
             this.selectedUnit = unit;
@@ -788,6 +810,34 @@ export class Renderer {
               selectedUnit: this.selectedUnit,
             });
             if (directive) this.onSpatialGesture?.(directive, screenPos);
+          }
+          this.areaStart = null;
+          this.areaEnd = null;
+          break;
+        }
+
+        case 'box_select': {
+          if (this.areaStart && this.areaEnd) {
+            const box = {
+              x0: this.areaStart.x,
+              y0: this.areaStart.y,
+              x1: this.areaEnd.x,
+              y1: this.areaEnd.y,
+            };
+            if (isBoxDrag(box)) {
+              const ids = unitsInBox(
+                this.state.world.units,
+                (u) => {
+                  const px = this.tilePixelPos(u.coord);
+                  return {
+                    x: (px.x - this.cam.x) * this.cam.zoom + this.cam.cx,
+                    y: (px.y - this.cam.y) * this.cam.zoom + this.cam.cy,
+                  };
+                },
+                box,
+              );
+              this.onUnitsBoxSelected?.(ids, e.shiftKey);
+            }
           }
           this.areaStart = null;
           this.areaEnd = null;
@@ -1202,6 +1252,10 @@ export class Renderer {
     }
 
     const unit = this.unitAtPoint(coord, wx, wy);
+    if (unit && e.shiftKey && this.onUnitShiftClick) {
+      this.onUnitShiftClick(unit);
+      return;
+    }
     if (unit) {
       this.selectedUnit = unit;
       this.selectedCity = null;
@@ -1404,7 +1458,62 @@ export class Renderer {
     this.cam.yaw = (this.cam.yaw ?? 0) + dyaw * ORBIT_YAW_SPEED * dt;
   }
 
+  /**
+   * Incremental render (RTS hito 3). In measure mode by default: every frame
+   * is still drawn, but the pacer counts the ones it would skip. `?pacer=on`
+   * (or localStorage `repociv.pacer=on`) turns skipping on.
+   */
+  readonly pacer = new FramePacer();
+  private lastCamSig = '';
+
+  private pacerDirtyCheck(now: number): void {
+    const sig = cameraSignature(this.cam);
+    if (sig !== this.lastCamSig) {
+      this.lastCamSig = sig;
+      this.pacer.markDirty('camera', now);
+    }
+    if (this.state.viewMode === 'local') {
+      this.pacer.markDirty('local', now);
+      return;
+    }
+    if (this.draggedUnit || this.draggedCity || this.areaStart) {
+      this.pacer.markDirty('drag', now);
+      return;
+    }
+    if (this.minimapR.hasLivePings(now)) {
+      this.pacer.markDirty('ping', now);
+      return;
+    }
+    for (const u of this.state.world.units) {
+      if (u.state === 'moving') {
+        this.pacer.markDirty('moving', now);
+        return;
+      }
+    }
+  }
+
+  private installPacerHooks(): void {
+    let mode: string | null;
+    try {
+      mode =
+        new URLSearchParams(window.location.search).get('pacer') ??
+        window.localStorage?.getItem('repociv.pacer') ??
+        null;
+    } catch {
+      mode = null;
+    }
+    this.pacer.enabled = mode === 'on';
+    const poke = (reason: string) => () => this.pacer.markDirty(reason, performance.now());
+    for (const evt of ['mousemove', 'mousedown', 'mouseup', 'wheel'] as const) {
+      this.canvas.addEventListener(evt, poke('input'), { passive: true });
+    }
+    window.addEventListener('keydown', poke('input'));
+    window.addEventListener('resize', poke('resize'));
+    this.state.subscribe(poke('state'));
+  }
+
   start() {
+    this.installPacerHooks();
     let lastTime = performance.now();
     const loop = (now: number) => {
       const frameStart = performance.now();
@@ -1417,6 +1526,11 @@ export class Renderer {
         this.animTime += dt;
       } else {
         this.animTime = this._frozenAnimTime;
+      }
+      this.pacerDirtyCheck(now);
+      if (!this.pacer.shouldRender(now)) {
+        this.rafId = requestAnimationFrame(loop);
+        return;
       }
       this.render();
       this.minimapR.draw(this.cam, this.canvas, this.fogEnabled);
@@ -2431,6 +2545,20 @@ export class Renderer {
   selectUnit(unit: Unit | null) {
     this.selectedUnit = unit;
     if (unit) this.selectedCity = null;
+  }
+
+  /** RTS layer: flash an expanding ring on the minimap at an axial hex. */
+  pingMinimap(coord: import('./hex.ts').Axial, color?: string): void {
+    this.minimapR.ping(coord, color);
+  }
+
+  /** RTS layer: hooks the unit renderer reads to draw selection rings and group badges. */
+  setRtsOverlay(
+    selected: (id: string) => boolean,
+    groups: (id: string) => readonly number[],
+  ): void {
+    this.unitR.rtsSelected = selected;
+    this.unitR.rtsGroups = groups;
   }
 
   // Kept for minimap wiring (main.ts uses Renderer.minimapClick)
