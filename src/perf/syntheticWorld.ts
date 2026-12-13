@@ -127,12 +127,24 @@ export function syntheticWorld(size: WorldSize, seed = 7): World {
 }
 
 /** A 2D context that accepts every call and does no drawing. */
-export function nullContext2D(): CanvasRenderingContext2D {
+/** Calls that put pixels on a canvas (what a real GPU/raster pays for). */
+const PAINT_CALLS = new Set(['drawImage', 'fill', 'stroke', 'fillRect', 'fillText', 'strokeText']);
+
+/**
+ * A 2D context that does nothing. With `counter`, every call that would paint
+ * adds one to `counter.calls`, so a test can compare draw work without a GPU.
+ */
+export function nullContext2D(counter?: { calls: number }): CanvasRenderingContext2D {
   const gradient = { addColorStop() {} };
   const store: Record<string | symbol, unknown> = {};
   return new Proxy(store, {
     get(target, prop) {
       if (prop in target) return target[prop];
+      if (counter && typeof prop === 'string' && PAINT_CALLS.has(prop)) {
+        return () => {
+          counter.calls++;
+        };
+      }
       if (prop === 'measureText') return (t: string) => ({ width: t.length * 6 });
       if (prop === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
       if (prop === 'getLineDash') return () => [];

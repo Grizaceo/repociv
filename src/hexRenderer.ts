@@ -80,6 +80,22 @@ export class HexRenderer {
 
   constructor(private ctx: CanvasRenderingContext2D) {}
 
+  /** True once the atlas sprites are in; the terrain looks different before. */
+  get assetsReady(): boolean {
+    return this.assetsLoaded;
+  }
+
+  /** Runs `fn` with every draw going to `target` (the terrain cache layer). */
+  withContext(target: CanvasRenderingContext2D, fn: () => void): void {
+    const previous = this.ctx;
+    this.ctx = target;
+    try {
+      fn();
+    } finally {
+      this.ctx = previous;
+    }
+  }
+
   private spriteImages: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
 
   async loadAssets() {

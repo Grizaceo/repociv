@@ -6,51 +6,9 @@
 // scripts/perf/browser-frames.mjs measures it in Chromium.
 
 import { bench, describe } from 'vitest';
-import { syntheticWorld, nullContext2D, type WorldSize } from './syntheticWorld.ts';
+import { syntheticWorld, type WorldSize } from './syntheticWorld.ts';
 
-const g = globalThis as Record<string, unknown>;
-const noop = () => undefined;
-/** Counts DOM writes the frame makes to the selection bar (should be ~0 once steady). */
-export const domWrites = { count: 0 };
-const fakeEl = (): Record<string, unknown> => {
-  const children = new Map<string, Record<string, unknown>>();
-  return {
-    classList: { add: noop, remove: noop, contains: () => false, toggle: noop },
-    querySelector: (sel: string) => {
-      if (!children.has(sel)) children.set(sel, fakeEl());
-      return children.get(sel);
-    },
-    style: {},
-    dataset: {},
-    set innerHTML(_v: string) {
-      domWrites.count++;
-    },
-    textContent: '',
-  };
-};
-const breadcrumb = fakeEl();
-g.document ??= {
-  addEventListener: noop,
-  removeEventListener: noop,
-  getElementById: (id: string) => (id === 'selection-breadcrumb' ? breadcrumb : null),
-  querySelector: () => null,
-  createElement: () => ({ getContext: () => nullContext2D(), style: {} }),
-  body: { classList: { add: noop, remove: noop, contains: () => false } },
-};
-g.window ??= {
-  addEventListener: noop,
-  innerWidth: 1600,
-  innerHeight: 900,
-  devicePixelRatio: 1,
-  location: { search: '' },
-  matchMedia: () => ({ matches: false, addEventListener: noop }),
-  localStorage: { getItem: () => null, setItem: noop },
-};
-g.localStorage ??= (g.window as { localStorage: unknown }).localStorage;
-g.ResizeObserver ??= class {
-  observe() {}
-  disconnect() {}
-};
+import { domWrites, fakeCanvas, paintCalls } from './frameHarness.ts';
 
 const { GameState } = await import('../game.ts');
 const { Renderer } = await import('../renderer.ts');
@@ -61,22 +19,6 @@ const SIZES: Record<string, WorldSize> = {
   mediano: { radius: 20, cities: 40, agents: 60, subagentsPerAgent: 2, buildingsPerCity: 3 },
   grande: { radius: 30, cities: 120, agents: 200, subagentsPerAgent: 3, buildingsPerCity: 3 },
 };
-
-function fakeCanvas() {
-  const ctx = nullContext2D();
-  return {
-    width: 1600,
-    height: 900,
-    tabIndex: 0,
-    dataset: {} as Record<string, string>,
-    style: {},
-    getContext: () => ctx,
-    addEventListener: noop,
-    removeEventListener: noop,
-    focus: noop,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }),
-  } as unknown as HTMLCanvasElement;
-}
 
 for (const [name, size] of Object.entries(SIZES)) {
   const state = new GameState(syntheticWorld(size));
@@ -97,6 +39,31 @@ for (const [name, size] of Object.entries(SIZES)) {
     `[perf] ${name}: escrituras al DOM por cuadro con selección = ${(domWrites.count / 60).toFixed(2)}\n`,
   );
 
+  // Paint calls per frame with the camera still (terrain layer reused) and
+  // moving (every tile drawn): the work a real GPU does, which Node cannot time.
+  // Zoom 1: the coast pulses slowly enough there for the layer to be reused.
+  r.selectedUnit = null;
+  r.cam.zoom = 1;
+  const paintsPerFrame = (move: boolean) => {
+    const startX = r.cam.x;
+    renderFrame(r);
+    paintCalls.calls = 0;
+    for (let i = 0; i < 60; i++) {
+      if (move) r.cam.x += 3;
+      r.animTime += 1 / 60;
+      renderFrame(r);
+    }
+    r.cam.x = startX;
+    return paintCalls.calls / 60;
+  };
+  const moving = paintsPerFrame(true);
+  const still = paintsPerFrame(false);
+  const { reused, baked } = r.terrainCache.counts;
+  process.stdout.write(
+    `[perf] ${name}: dibujos por cuadro, cámara moviéndose = ${moving.toFixed(0)}, quieta = ${still.toFixed(0)} (capa del terreno reusada ${reused}, rehecha ${baked})\n`,
+  );
+  r.cam.zoom = 2;
+
   describe(label, () => {
     bench('cuadro 2D completo, sin selección', () => {
       r.selectedUnit = null;
@@ -115,6 +82,13 @@ for (const [name, size] of Object.entries(SIZES)) {
       r.selectedUnit = firstAgent;
       r.animTime += 1 / 60;
       renderFrame(r);
+    });
+    bench('cuadro 2D completo, cámara quieta (zoom 1)', () => {
+      r.selectedUnit = null;
+      r.cam.zoom = 1;
+      r.animTime += 1 / 60;
+      renderFrame(r);
+      r.cam.zoom = 2;
     });
     bench('firma del mundo (corre en cada cuadro de la vista 3D)', () => {
       computeWorldSignature(state);

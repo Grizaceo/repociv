@@ -24,6 +24,7 @@ import { FramePacer } from './rts/framePacer.ts';
 import { CAMERA_TILT, ORBIT_YAW_SPEED } from './three/cameraOrbit.ts';
 import { setupRendererInput } from './renderer/input.ts';
 import { renderFrame } from './renderer/frame.ts';
+import { TerrainCache } from './renderer/terrainCache.ts';
 import {
   applyMapEditorTool,
   assignNationAt,
@@ -186,6 +187,11 @@ export class Renderer {
   localWorldId3D: string | null = null;
   /** Cached tile list sorted by Y — recomputed only when tile count changes. */
   _tilesYSorted: Tile[] = [];
+  /** Tiles the 2D terrain pass draws this frame, and their neighbours (reused arrays). */
+  _visibleTiles: Tile[] = [];
+  _visibleNeighbors: Tile[][] = [];
+  /** Last terrain drawing, reused while the camera stands still (2D map). */
+  readonly terrainCache = new TerrainCache();
   _tilesYSortedSize = -1;
 
   onUnitSelect: ((unit: Unit | null) => void) | null = null;
