@@ -2,7 +2,7 @@
 
 import { screenToWorld, clampZoom } from '../hex.ts';
 import { type Tile, tileKey } from '../types.ts';
-import { openCapitalPanel } from '../ui/capitalPanel.ts';
+import { openCapitalPanel } from '../ui/lazyPanels.ts';
 import { hideUnitPanel } from '../ui/panel.ts';
 import {
   interpretUnitDrag,

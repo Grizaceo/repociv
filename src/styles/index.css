@@ -126,6 +126,12 @@
   color: var(--ui-text);
 }
 
+/* A panel's code is still downloading on its first open (ui/lazyPanels.ts). */
+body.panel-loading,
+body.panel-loading * {
+  cursor: progress !important;
+}
+
 /* ═══ Loading Screen ═══ */
 #loading-screen {
   position: fixed;

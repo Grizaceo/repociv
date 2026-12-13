@@ -18,7 +18,7 @@ import {
   toggleTaskAssignPanel,
   toggleKanbanPanel,
 } from '../index.ts';
-import { toggleSettingsPanel } from '../settingsPanel.ts';
+import { toggleSettingsPanel } from '../lazyPanels.ts';
 import { toggleConstructionPanel } from '../constructionPanel.ts';
 import { toggleMapEditor } from '../mapEditor.ts';
 import { takeScreenshot } from './screenshot.ts';
