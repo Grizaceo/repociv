@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "check": "tsc --noEmit && vitest run && vite build",
     "test:e2e": "playwright test",
+    "perf": "vitest bench --run src/perf/",
     "connect": "bash -c 'P=.venv/bin/python; [ -x \"$P\" ] || P=python3; exec \"$P\" scripts/connect.py \"$@\"' connect",
     "test:e2e:list": "playwright test --list",
     "start": "bash scripts/dev-start.sh",
