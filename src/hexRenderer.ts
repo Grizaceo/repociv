@@ -4,6 +4,7 @@
 // pseudo-3D path is gone, leaving flat (this) and the Three.js WebGL
 // path as the only two world renderers.
 import { logger } from './logger.ts';
+import { prefersReducedMotion as reducedMotion } from './reducedMotion.ts';
 import { type Axial, axialToPixel, AXIAL_DIRECTIONS } from './hex.ts';
 import { type Terrain, type Tile, type City, type Building, type District } from './types.ts';
 import { TERRAIN_COLOR } from './map.ts';
@@ -196,9 +197,7 @@ export class HexRenderer {
       const touchesLand = neighbors.some((n) => n.terrain !== 'ocean');
       if (touchesLand) {
         const time = animTime || 0;
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const prefersReducedMotion = reducedMotion();
 
         // Two concentric pulsating wave rings
         const wave1 = prefersReducedMotion ? 0.95 : 0.92 + 0.03 * Math.sin(time * 2.0);
@@ -354,9 +353,7 @@ export class HexRenderer {
     if (res.production >= 3) icons.push('⚙');
     if (icons.length === 0) return;
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReducedMotion = reducedMotion();
     const time = animTime || 0;
     // Gentle floating offset
     const floatY = prefersReducedMotion ? 0 : Math.sin(time * 2.5 + pos.x * 0.05) * 4;
@@ -388,9 +385,7 @@ export class HexRenderer {
     switch (terrain) {
       case 'forest': {
         const sprite = this.spriteImages['forest_sprite'];
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const prefersReducedMotion = reducedMotion();
         const time = animTime || 0;
         const sway = prefersReducedMotion ? 0 : Math.sin(time * 1.8 + pos.x * 0.02) * 0.05;
 
@@ -471,9 +466,7 @@ export class HexRenderer {
       case 'sacred': {
         // Golden ethereal particles floating on sacred ground
         const time = animTime || 0;
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const prefersReducedMotion = reducedMotion();
         ctx.save();
         for (let p = 0; p < 5; p++) {
           const angle = (p / 5) * Math.PI * 2 + time * 0.5;
@@ -526,9 +519,7 @@ export class HexRenderer {
 
     // Build fast lookup set
     const inTerritory = new Set(city.territory.map((c) => `${c.q},${c.r}`));
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReducedMotion = reducedMotion();
     const time = animTime || 0;
 
     // Pulsating border opacity
