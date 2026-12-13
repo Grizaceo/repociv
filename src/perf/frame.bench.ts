@@ -41,27 +41,31 @@ for (const [name, size] of Object.entries(SIZES)) {
 
   // Paint calls per frame with the camera still (terrain layer reused) and
   // moving (every tile drawn): the work a real GPU does, which Node cannot time.
-  // Zoom 1: the coast pulses slowly enough there for the layer to be reused.
+  // Zoom 1 and zoomed out: the coast pulses slowly enough there for the layer
+  // to be reused between its rebakes.
   r.selectedUnit = null;
-  r.cam.zoom = 1;
-  const paintsPerFrame = (move: boolean) => {
+  const paintsPerFrame = (zoom: number, move: boolean) => {
     const startX = r.cam.x;
+    r.cam.zoom = zoom;
     renderFrame(r);
     paintCalls.calls = 0;
+    const before = { ...r.terrainCache.counts };
     for (let i = 0; i < 60; i++) {
       if (move) r.cam.x += 3;
       r.animTime += 1 / 60;
       renderFrame(r);
     }
     r.cam.x = startX;
-    return paintCalls.calls / 60;
+    const reused = r.terrainCache.counts.reused - before.reused;
+    return { paints: paintCalls.calls / 60, reused };
   };
-  const moving = paintsPerFrame(true);
-  const still = paintsPerFrame(false);
-  const { reused, baked } = r.terrainCache.counts;
-  process.stdout.write(
-    `[perf] ${name}: dibujos por cuadro, cámara moviéndose = ${moving.toFixed(0)}, quieta = ${still.toFixed(0)} (capa del terreno reusada ${reused}, rehecha ${baked})\n`,
-  );
+  for (const zoom of [1, 0.35]) {
+    const moving = paintsPerFrame(zoom, true);
+    const still = paintsPerFrame(zoom, false);
+    process.stdout.write(
+      `[perf] ${name}, zoom ${zoom}: dibujos por cuadro, cámara moviéndose = ${moving.paints.toFixed(0)}, quieta = ${still.paints.toFixed(0)} (capa reusada en ${still.reused} de 60 cuadros)\n`,
+    );
+  }
   r.cam.zoom = 2;
 
   describe(label, () => {
@@ -71,7 +75,7 @@ for (const [name, size] of Object.entries(SIZES)) {
       r.animTime += 1 / 60;
       renderFrame(r);
     });
-    bench('cuadro 2D completo, alejado (todo el mapa a la vista)', () => {
+    bench('cuadro 2D completo, alejado y quieto (todo el mapa a la vista)', () => {
       r.selectedUnit = null;
       r.cam.zoom = 0.35;
       r.animTime += 1 / 60;
