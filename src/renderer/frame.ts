@@ -2,14 +2,19 @@
 
 import { axialToPixel } from '../hex.ts';
 import { logger } from '../logger.ts';
-import { tileKey } from '../types.ts';
+import { tileKey, type Tile } from '../types.ts';
 import { isLayerVisible } from '../layers.ts';
 import { canRelocateCityTo } from '../map.ts';
 import { HEX_SIZE } from '../constants.ts';
 import { stackOffsets } from '../unitStack.ts';
 import { renderScreenOverlays } from '../rendererScreen.ts';
 import { resolveLocalScene3DEnabled } from '../three/renderMode.ts';
+import { buildFrameIndex, inRect, shouldDrawOnMap, visibleWorldRect } from './frameIndex.ts';
 import type { Renderer } from '../renderer.ts';
+
+const NO_NEIGHBORS: Tile[] = [];
+/** World pixels past the screen edge that still count as visible (see pass 1). */
+export const CULL_MARGIN = HEX_SIZE * 3 + 160;
 
 export function renderFrame(r: Renderer) {
   const { ctx, canvas, cam } = r;
@@ -166,6 +171,8 @@ export function renderFrame(r: Renderer) {
   const lodLow = lod === 'low';
   const lodMed = lod === 'medium';
   const lodHigh = lod === 'high';
+  // Lookups the passes below share, built once instead of inside their loops.
+  const frameIdx = buildFrameIndex(r.state.world);
 
   // Pass 1–3: terrain (webgl / flat legacy — iso25d retired)
   if (webglMode && r.threeMap) {
@@ -186,8 +193,15 @@ export function renderFrame(r: Renderer) {
   } else {
     r.unitR.resetCoordProjector();
 
+    // Only tiles on (or just off) screen are drawn. The margin covers the
+    // widest thing a tile paints around its centre (bevelled sprite, decor,
+    // a long city label), so nothing at the edge pops in or out.
+    const view = visibleWorldRect(cam, canvas.width, canvas.height, CULL_MARGIN);
     for (const tile of r.state.world.tiles.values()) {
-      const neighbors = r.getNeighbors(tile.coord);
+      const p = axialToPixel(tile.coord, HEX_SIZE);
+      if (!inRect(view, p.x, p.y)) continue;
+      // Neighbours only matter for the ocean shoreline.
+      const neighbors = tile.terrain === 'ocean' ? r.getNeighbors(tile.coord) : NO_NEIGHBORS;
       r.hexR.drawTileSurface(tile, r.fogEnabled, neighbors, r.animTime);
     }
 
@@ -235,9 +249,14 @@ export function renderFrame(r: Renderer) {
 
     for (const tile of allTiles) {
       if (!shouldDrawDecor && !showTextLabels) continue;
+      // City tiles always draw: their district labels sit on other hexes.
+      if (!tile.city) {
+        const p = axialToPixel(tile.coord, HEX_SIZE);
+        if (!inRect(view, p.x, p.y)) continue;
+      }
 
       const activeBuilding = tile.city
-        ? r.state.world.buildings.find((b) => b.cityId === tile.city!.id && b.state === 'building')
+        ? frameIdx.activeBuildingByCity.get(tile.city.id)
         : undefined;
 
       if (lodLow) {
@@ -333,9 +352,7 @@ export function renderFrame(r: Renderer) {
   // Pass 2.7: Active construction indicators
   {
     for (const city of r.state.world.cities) {
-      const hasActiveExp = r.state.world.buildings.some(
-        (b) => b.cityId === city.id && b.state === 'building',
-      );
+      const hasActiveExp = frameIdx.activeBuildingByCity.has(city.id);
       if (!hasActiveExp) continue;
       const cp = r.tilePixelPos(city.coord, r.state.world.tiles.get(tileKey(city.coord)));
       const pulse = 0.4 + 0.3 * Math.sin(r.animTime * 3.0);
@@ -421,7 +438,7 @@ export function renderFrame(r: Renderer) {
       if (child.hidden || !child.parentUnitId || !child.ephemeral) continue;
       const parent = r.state.getUnit(child.parentUnitId);
       if (!parent || parent.hidden) continue;
-      if (!r._shouldDrawEphemeralOnMap(child)) continue;
+      if (!shouldDrawOnMap(frameIdx, child)) continue;
       r.unitR.drawSubagentLink(parent, child, r.animTime);
     }
   }
@@ -430,9 +447,9 @@ export function renderFrame(r: Renderer) {
   if (!webglMode) {
     for (const unit of r.state.world.units) {
       if (unit.hidden) continue;
-      if (unit.ephemeral && !r._shouldDrawEphemeralOnMap(unit)) continue;
+      if (unit.ephemeral && !shouldDrawOnMap(frameIdx, unit)) continue;
       r.unitR.drawUnit(unit, r.animTime, r.selectedUnit?.id ?? null, unit.ephemeral);
-      const childCount = r.state.getChildrenOfUnit(unit.id).filter((c) => c.ephemeral).length;
+      const childCount = frameIdx.ephemeralChildCount.get(unit.id) ?? 0;
       if (childCount > 0) {
         r.unitR.drawSubagentCountBadge(unit, childCount, r.animTime);
       }
@@ -443,9 +460,9 @@ export function renderFrame(r: Renderer) {
   } else if (showOps && !isClean && lod !== 'low') {
     for (const unit of r.state.world.units) {
       if (unit.hidden) continue;
-      if (unit.ephemeral && !r._shouldDrawEphemeralOnMap(unit)) continue;
+      if (unit.ephemeral && !shouldDrawOnMap(frameIdx, unit)) continue;
       r.unitR.drawUnitBadge(unit, r.animTime);
-      const childCount = r.state.getChildrenOfUnit(unit.id).filter((c) => c.ephemeral).length;
+      const childCount = frameIdx.ephemeralChildCount.get(unit.id) ?? 0;
       if (childCount > 0) {
         r.unitR.drawSubagentCountBadge(unit, childCount, r.animTime);
       }
