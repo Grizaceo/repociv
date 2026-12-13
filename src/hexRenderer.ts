@@ -11,6 +11,67 @@ import { TERRAIN_COLOR } from './map.ts';
 import { HEX_SIZE } from './constants.ts';
 import { hexToRgba, nationColorHexFor } from './nations.ts';
 
+interface AtlasManifest {
+  terrainAtlas: string;
+  hexTilesAtlas?: string;
+  hexTileSize?: number;
+  hexTileRects?: Record<string, number[]>;
+  decorAtlas: string;
+  cellSize: number;
+  terrainRects: Record<string, number[]>;
+  decorRects: Record<string, number[]>;
+}
+
+interface AtlasDownload {
+  manifest: AtlasManifest;
+  terrain: Promise<HTMLImageElement>;
+  hexTiles: Promise<HTMLImageElement> | null;
+  decor: Promise<HTMLImageElement>;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  const p = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.src = url;
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load ${url}`));
+  });
+  // Awaited later (or never, if an earlier image failed): not an unhandled rejection.
+  p.catch(() => undefined);
+  return p;
+}
+
+let atlasDownload: Promise<AtlasDownload> | null = null;
+
+/**
+ * Fetch the atlas manifest and start all three atlas images in parallel
+ * (they used to load one after another). Shared: boot calls it early so the
+ * downloads overlap the rest of start-up, and loadAssets() reuses the result.
+ */
+export function downloadAtlas(): Promise<AtlasDownload> {
+  if (!atlasDownload) {
+    atlasDownload = (async () => {
+      const res = await fetch('/assets/asset-atlas.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const manifest = (await res.json()) as AtlasManifest;
+      return {
+        manifest,
+        terrain: loadImage(manifest.terrainAtlas),
+        hexTiles:
+          manifest.hexTilesAtlas && manifest.hexTileRects
+            ? loadImage(manifest.hexTilesAtlas)
+            : null,
+        decor: loadImage(manifest.decorAtlas),
+      };
+    })();
+    // A failed manifest can be retried by the next caller.
+    atlasDownload.catch(() => {
+      atlasDownload = null;
+    });
+  }
+  return atlasDownload;
+}
+
 export class HexRenderer {
   private patterns: Record<string, CanvasPattern | null> = {};
   private hexTileSprites: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
@@ -22,37 +83,18 @@ export class HexRenderer {
   private spriteImages: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
 
   async loadAssets() {
-    // ── Load atlas manifest ──
-    let manifest: {
-      terrainAtlas: string;
-      hexTilesAtlas?: string;
-      hexTileSize?: number;
-      hexTileRects?: Record<string, number[]>;
-      decorAtlas: string;
-      cellSize: number;
-      terrainRects: Record<string, number[]>;
-      decorRects: Record<string, number[]>;
-    };
+    // ── Load atlas manifest (and start every atlas image at once) ──
+    let atlas: AtlasDownload;
     try {
-      const res = await fetch('/assets/asset-atlas.json');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      manifest = await res.json();
+      atlas = await downloadAtlas();
     } catch (err) {
       logger.warn('Failed to load asset atlas manifest:', err);
       this.assetsLoaded = false;
       return;
     }
+    const { manifest } = atlas;
 
     const spriteImages: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
-
-    // ── Helper: load an image from URL ──
-    const loadImage = (url: string): Promise<HTMLImageElement> =>
-      new Promise((resolve, reject) => {
-        const img = new Image();
-        img.src = url;
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error(`Failed to load ${url}`));
-      });
 
     // ── Helper: extract a subrect from an image into a NxN canvas ──
     const extractToCanvas = (
@@ -83,7 +125,7 @@ export class HexRenderer {
       // Patterns are scaled to 128px so they tile at a reasonable density
       // on ~52px hex tiles. At native 1024px, each hex only shows a tiny
       // crop of the texture, making adjacent tiles look like different solid colors.
-      const terrainImg = await loadImage(manifest.terrainAtlas);
+      const terrainImg = await atlas.terrain;
       const cellSize = manifest.cellSize;
       const PATTERN_SIZE = 128;
       for (const [name, rect] of Object.entries(manifest.terrainRects)) {
@@ -103,7 +145,7 @@ export class HexRenderer {
 
       // ── 2.5D bevelled hex tile sprites (SBS CC0) ──
       if (manifest.hexTilesAtlas && manifest.hexTileRects) {
-        const hexImg = await loadImage(manifest.hexTilesAtlas);
+        const hexImg = await atlas.hexTiles!;
         const hexCellSize = manifest.hexTileSize ?? 256;
         const hexSprites: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
         for (const [name, rect] of Object.entries(manifest.hexTileRects)) {
@@ -113,7 +155,7 @@ export class HexRenderer {
       }
 
       // ── Decor atlas → individual sprite canvases ──
-      const decorImg = await loadImage(manifest.decorAtlas);
+      const decorImg = await atlas.decor;
       for (const [name, rect] of Object.entries(manifest.decorRects)) {
         spriteImages[name] = extractToCanvas(decorImg, rect, cellSize);
       }

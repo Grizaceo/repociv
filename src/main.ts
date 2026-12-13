@@ -71,7 +71,8 @@ import { bindOrdenDeBatalla } from './ui/ordenDeBatalla.ts';
 import { bindSubagentSessionPanel } from './ui/subagentSessionPanel.ts';
 import { bindSlashCommandState } from './ui/chat/slashCommands.ts';
 import { ensureWondersLoaded, listIframeWonders } from './wonders/manifest.ts';
-import { resolveInitialRenderMode } from './three/renderMode.ts';
+import { loadThreeMapRenderer, resolveInitialRenderMode } from './three/renderMode.ts';
+import { downloadAtlas } from './hexRenderer.ts';
 import { installDebugApi } from './boot/debugApi.ts';
 import { wireCityFocus } from './boot/cityFocus.ts';
 import { wireLocalView } from './boot/localViewWiring.ts';
@@ -123,6 +124,15 @@ async function bootstrap() {
       el.style.display = 'none';
     }, 8000);
   };
+
+  // Start the downloads that depend on nothing while the loading screen runs:
+  // the wonder registry, the 3D map code (~770 kB, only in the 3D view) and the
+  // terrain atlas images. The steps below then find them ready instead of
+  // fetching them one after another.
+  const bootRenderMode = resolveInitialRenderMode();
+  void ensureWondersLoaded();
+  if (bootRenderMode === 'webgl') void loadThreeMapRenderer().catch(() => undefined);
+  void downloadAtlas().catch(() => undefined);
 
   for (let i = 0; i < loadSteps.length; i++) {
     showLoadingProgress((i / loadSteps.length) * 100, loadSteps[i]!);
@@ -321,9 +331,8 @@ async function bootstrap() {
 
   const canvas = document.getElementById('main-canvas') as HTMLCanvasElement;
   const renderer = new Renderer(canvas, state);
-  const bootRenderMode = resolveInitialRenderMode();
-  await renderer.applyInitialRenderMode(bootRenderMode);
-  await renderer.loadAssets();
+  // Independent: the 3D scene and the 2D atlas sprites load side by side.
+  await Promise.all([renderer.applyInitialRenderMode(bootRenderMode), renderer.loadAssets()]);
   const capital = world.cities.find((c) => c.isCapital) ?? world.cities[0];
   if (world.tiles.size === 0) {
     logEvent('⚠ Mapa vacío — no hay repos seleccionados', 'warn');
