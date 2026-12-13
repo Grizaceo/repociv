@@ -4,13 +4,19 @@ import type { Unit, City } from '../types.ts';
 import { escapeHtml } from '../ui/escapeHtml.ts';
 import type { Renderer } from '../renderer.ts';
 
+// The renderer calls updateBreadcrumb every frame. Rewriting innerHTML 60
+// times a second with the same text made the browser re-parse and re-lay out
+// the bar each frame; now the DOM is touched only when what it shows changes.
+const shown = new WeakMap<Element, string>();
+
 export function updateBreadcrumb(r: Renderer, unit: Unit | null, city: City | null) {
   const el = document.getElementById('selection-breadcrumb');
   if (!el) return;
-  const path = el.querySelector('.bc-path')!;
-  const icon = el.querySelector('.bc-icon')!;
   if (!unit && !city) {
-    el.classList.remove('visible');
+    if (shown.get(el) !== '') {
+      el.classList.remove('visible');
+      shown.set(el, '');
+    }
     return;
   }
   const parts: string[] = [];
@@ -29,7 +35,8 @@ export function updateBreadcrumb(r: Renderer, unit: Unit | null, city: City | nu
         `<span class="bc-segment" style="opacity:0.6">${escapeHtml(unit.mission.slice(0, 30))}</span>`,
       );
     }
-    const swarm = r.state.getChildrenOfUnit(unit.id).filter((c) => c.ephemeral).length;
+    let swarm = 0;
+    for (const u of r.state.world.units) if (u.parentUnitId === unit.id && u.ephemeral) swarm++;
     if (swarm > 0) {
       parts.push(`<span class="bc-separator">·</span>`);
       parts.push(`<span class="bc-segment" style="opacity:0.75">+${swarm} det</span>`);
@@ -42,8 +49,12 @@ export function updateBreadcrumb(r: Renderer, unit: Unit | null, city: City | nu
       parts.push(`<span class="bc-segment" style="opacity:0.7">pop ${city.population}</span>`);
     }
   }
-  icon.textContent = iconChar;
-  path.innerHTML = parts.join('');
+  const html = parts.join('');
+  const key = `${iconChar}\u0000${html}`;
+  if (shown.get(el) === key) return;
+  shown.set(el, key);
+  el.querySelector('.bc-icon')!.textContent = iconChar;
+  el.querySelector('.bc-path')!.innerHTML = html;
   el.classList.add('visible');
 }
 
