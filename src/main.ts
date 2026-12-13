@@ -18,8 +18,6 @@ import { GameState } from './game.ts';
 import { DEFAULT_USER_UNIT_ID, DEFAULT_USER_UNIT_NAME } from './boot/firstUnit.ts';
 import { showToast } from './boot/toast.ts';
 import {
-  showLoadingProgress,
-  hideLoadingScreen,
   showUnitPanel,
   initExternalLibs,
   updateResource,
@@ -74,18 +72,11 @@ import { ensureWondersLoaded, listIframeWonders } from './wonders/manifest.ts';
 import { loadThreeMapRenderer, resolveInitialRenderMode } from './three/renderMode.ts';
 import { downloadAtlas } from './hexRenderer.ts';
 import { installDebugApi } from './boot/debugApi.ts';
+import { finishLoadingScreen } from './boot/loadingScreen.ts';
 import { wireCityFocus } from './boot/cityFocus.ts';
 import { wireLocalView } from './boot/localViewWiring.ts';
 
 // ─── Bootstrap ───────────────────────────────────────────────────────────────
-const loadSteps = [
-  'Escaneando workspace...',
-  'Analizando repos...',
-  'Construyendo mapa hexagonal...',
-  'Pintando texturas de Civilización...',
-  'Inicializando bridge al agente principal...',
-  'Imperio listo.',
-];
 
 async function bootstrap() {
   // Global error handlers for capturing unhandled errors (e.g., merge folder errors)
@@ -125,7 +116,7 @@ async function bootstrap() {
     }, 8000);
   };
 
-  // Start the downloads that depend on nothing while the loading screen runs:
+  // Start the downloads that depend on nothing while the loading screen fades:
   // the wonder registry, the 3D map code (~770 kB, only in the 3D view) and the
   // terrain atlas images. The steps below then find them ready instead of
   // fetching them one after another.
@@ -134,12 +125,7 @@ async function bootstrap() {
   if (bootRenderMode === 'webgl') void loadThreeMapRenderer().catch(() => undefined);
   void downloadAtlas().catch(() => undefined);
 
-  for (let i = 0; i < loadSteps.length; i++) {
-    showLoadingProgress((i / loadSteps.length) * 100, loadSteps[i]!);
-    await new Promise((r) => setTimeout(r, 200));
-  }
-
-  hideLoadingScreen();
+  finishLoadingScreen();
 
   // HUD overlays can be rearranged locally without affecting game state.
   initHudWindows();
