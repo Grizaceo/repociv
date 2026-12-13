@@ -93,9 +93,22 @@ function _ensureInit(): void {
  *  Idempotent: only refetches when ``force`` or after invalidation. On any
  *  failure (bridge down) the static gaceta fallback stays in place so the UI
  *  never crashes. Returns the current manifest list. */
-export async function loadWonders(force = false): Promise<WonderManifest[]> {
+let _inflight: Promise<WonderManifest[]> | null = null;
+
+export function loadWonders(force = false): Promise<WonderManifest[]> {
   _ensureInit();
-  if (_loaded && !force) return listWonders();
+  if (_loaded && !force) return Promise.resolve(listWonders());
+  // Boot starts this fetch early (main.ts) and asks again later: share the
+  // request instead of sending it twice.
+  if (_inflight && !force) return _inflight;
+  const run = fetchWonders().finally(() => {
+    if (_inflight === run) _inflight = null;
+  });
+  _inflight = run;
+  return run;
+}
+
+async function fetchWonders(): Promise<WonderManifest[]> {
   try {
     const res = await fetch(bridgeUrl('/api/wonders'), { headers: bridgeHeaders() });
     if (res.ok) {

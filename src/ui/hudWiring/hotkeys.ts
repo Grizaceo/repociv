@@ -30,7 +30,7 @@ import {
   closeKanbanPanel,
   isKanbanPanelOpen,
 } from '../index.ts';
-import { toggleSettingsPanel, closeSettingsPanel } from '../settingsPanel.ts';
+import { toggleSettingsPanel, closeSettingsPanel } from '../lazyPanels.ts';
 import {
   toggleAgentsPanel,
   closeAgentsPanel,

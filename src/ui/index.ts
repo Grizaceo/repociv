@@ -5,7 +5,25 @@ export * from './pendingTracker.ts';
 export * from './keyboard.ts';
 export * from './city.ts';
 export { showNotification } from './notificationBanner.ts';
-export { isPriorityPanelOpen, togglePriorityPanel } from './priorityPanel.ts';
+// Loaded on first open (own chunks): see lazyPanels.ts.
+export {
+  closeKanbanPanel,
+  closeLogPanel,
+  closePendingPanel,
+  closeTaskPanel,
+  isKanbanPanelOpen,
+  isLogPanelOpen,
+  isPendingPanelOpen,
+  isPriorityPanelOpen,
+  isTaskAssignPanelOpen,
+  isTaskPanelOpen,
+  toggleKanbanPanel,
+  toggleLogPanel,
+  togglePendingPanel,
+  togglePriorityPanel,
+  toggleTaskAssignPanel,
+  toggleTaskPanel,
+} from './lazyPanels.ts';
 export {
   closeApprovalPanel,
   isApprovalPanelOpen,
@@ -13,11 +31,6 @@ export {
   startApprovalPolling,
 } from './approvalPanel.ts';
 export { isHarnessPanelOpen, toggleHarnessPanel, startHarnessPolling } from './harnessPanel';
-export { closeTaskPanel, isTaskPanelOpen, toggleTaskPanel } from './taskPanel';
-export { isTaskAssignPanelOpen, toggleTaskAssignPanel } from './taskAssignPanel.ts';
-export { closePendingPanel, isPendingPanelOpen, togglePendingPanel } from './pendingPanel';
-export { closeLogPanel, isLogPanelOpen, toggleLogPanel } from './logPanel.ts';
-export { closeKanbanPanel, isKanbanPanelOpen, toggleKanbanPanel } from './kanbanPanel.ts';
 export { initRoundtabletPanel } from './roundtabletPanel';
 
 // Re-export specific initialization helpers

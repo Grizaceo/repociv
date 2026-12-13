@@ -20,7 +20,7 @@ import {
 } from '../index.ts';
 import { handleSlashCommand } from '../chat/slashCommands.ts';
 import { openSubagentSession } from '../subagentSessionPanel.ts';
-import { toggleSettingsPanel } from '../settingsPanel.ts';
+import { toggleSettingsPanel } from '../lazyPanels.ts';
 import { toggleConstructionPanel } from '../constructionPanel.ts';
 import { spawnAgent, spawnHarnessTemplate } from './spawn.ts';
 import { takeScreenshot } from './screenshot.ts';

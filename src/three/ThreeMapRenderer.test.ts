@@ -184,3 +184,69 @@ describe('computeWorldSignature', () => {
     expect(computeWorldSignature(a)).not.toBe(computeWorldSignature(b));
   });
 });
+
+// The signature is a hash now (it used to be one long joined string). Every
+// field the scene rebuild depends on must still flip it, one at a time.
+describe('computeWorldSignature: every tracked field flips it', () => {
+  const baseCity = (): City => ({
+    ...mkCity('c1', 0, 0),
+    territory: [{ q: 0, r: 0 }],
+    districts: [
+      {
+        id: 'd',
+        name: 'w',
+        type: 'wonder',
+        coord: { q: 1, r: 0 },
+        wonderType: 'gaceta',
+      } as City['districts'][number],
+    ],
+    color: [0.5, 0.25, 0.125],
+  });
+  const baseUnit = (): Unit => ({ ...mkUnit('u1', 2, 0), path: [{ q: 2, r: 0 }], pathIndex: 0 });
+  const sig = (city: City, unit: Unit, tile = mkTile(0, 0), selected: string | null = null) => {
+    const s = makeState({ cities: [city], units: [unit] });
+    (s.world.tiles as Map<string, Tile>).set('0,0', tile);
+    (s as unknown as { selectedUnit: { id: string } | null }).selectedUnit = selected
+      ? { id: selected }
+      : null;
+    return computeWorldSignature(s);
+  };
+  const base = sig(baseCity(), baseUnit());
+
+  const cases: Array<[string, () => string]> = [
+    ['city name', () => sig({ ...baseCity(), name: 'other' }, baseUnit())],
+    ['city territory size', () => sig({ ...baseCity(), territory: [] }, baseUnit())],
+    ['city colour', () => sig({ ...baseCity(), color: [0.5, 0.25, 0.2] }, baseUnit())],
+    ['wonder district', () => sig({ ...baseCity(), districts: [] }, baseUnit())],
+    [
+      'failed process',
+      () =>
+        sig(
+          { ...baseCity(), buildings: [{ state: 'failed' } as City['buildings'][number]] },
+          baseUnit(),
+        ),
+    ],
+    [
+      'tile skill health',
+      () => sig(baseCity(), baseUnit(), { ...mkTile(0, 0), skillHealth: 'broken' }),
+    ],
+    ['unit type', () => sig(baseCity(), { ...baseUnit(), type: 'scout' })],
+    ['unit path length', () => sig(baseCity(), { ...baseUnit(), path: [] })],
+    ['unit path index', () => sig(baseCity(), { ...baseUnit(), pathIndex: 1 })],
+    ['unit state', () => sig(baseCity(), { ...baseUnit(), state: 'working' })],
+    ['selected unit', () => sig(baseCity(), baseUnit(), mkTile(0, 0), 'u1')],
+  ];
+  it.each(cases)('%s', (_name, changed) => {
+    expect(changed()).not.toBe(base);
+  });
+
+  it('does not confuse where one id ends and the next field starts', () => {
+    const a = sig({ ...baseCity(), id: 'ab', name: 'c' }, baseUnit());
+    const b = sig({ ...baseCity(), id: 'a', name: 'bc' }, baseUnit());
+    expect(a).not.toBe(b);
+  });
+
+  it('is the same for an equal world', () => {
+    expect(sig(baseCity(), baseUnit())).toBe(base);
+  });
+});
