@@ -95,9 +95,6 @@ class SessionActions:
             return status, {"error": code, "sessionId": session_id}
         return 202, {"sessionId": session_id, **run}
 
-    def reply_status(self, session_id: str) -> dict[str, Any] | None:
-        return session_reply.status(session_id)
-
     # -- chat (on demand, never broadcast) -----------------------------------
     def _listed_source(self, session_id: str) -> tuple[Observation, AgentSource] | None:
         with self._lock:

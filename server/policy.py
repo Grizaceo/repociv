@@ -19,14 +19,6 @@ logger = logging.getLogger(__name__)
 
 PolicyDecision = Literal["auto-safe", "approve", "blocked"]
 
-# Trust-level hierarchy for policy (higher = more trusted)
-_TRUST_HIERARCHY = [
-    "reference_only",
-    "read_only",
-    "sandboxed",
-    "local_cli",
-    "privileged_external",
-]
 
 # ─── Capability check against harness allowed/blocked actions ───────────────
 

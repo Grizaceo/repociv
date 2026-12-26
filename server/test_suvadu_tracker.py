@@ -753,7 +753,6 @@ def test_reply_runs_one_turn_over_a_listed_session(repos, monkeypatch):
     status, body = t.reply("claude-rep00000", "seguí con el refactor")
     assert status == 202 and body["state"] == "running"
     assert spawned[0][-2:] == ["rep00000", "seguí con el refactor"]
-    assert t.reply_status("claude-rep00000")["state"] == "running"
 
 
 def test_reply_refuses_a_live_session(repos, monkeypatch):

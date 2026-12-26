@@ -3,10 +3,8 @@ from __future__ import annotations
 
 import pytest
 import json
-import tempfile
 import sys
 import os
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -49,15 +47,6 @@ def raw_records():
          "agent_id": "MAIN", "cmd_type": "inspect", "target": "",
          "context": {}, "ts": 5000.0},
     ]
-
-
-@pytest.fixture
-def tmp_templates_path():
-    """Creates a temp file for templates and returns its path."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-        pass
-    yield Path(f.name)
-    Path(f.name).unlink(missing_ok=True)
 
 
 # ─── Unit tests ───────────────────────────────────────────────────────────────
@@ -154,18 +143,6 @@ class TestTemplates:
         temps = _dl.top_templates(raw_records, min_count=2)
         for t in temps:
             assert t["count"] >= 2
-
-    def test_save_and_load_templates(self, raw_records, tmp_templates_path):
-        _dl.set_templates_path(tmp_templates_path)
-        n = _dl.save_templates(raw_records)
-        # save_templates uses min_count=2; run_tests has 3, fix_tests has 1.
-        # run_tests for DAVI drag_unit_to_city should pass -> at least 1
-        assert n >= 0
-        if n > 0:
-            assert tmp_templates_path.exists()
-            loaded = _dl.load_templates()
-            assert len(loaded) == n
-            assert "gesture" in loaded[0]
 
 
 class TestStats:

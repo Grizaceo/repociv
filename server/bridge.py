@@ -215,7 +215,6 @@ from server import ui_telemetry as _ui_telemetry  # noqa: E402
 
 # ─── Command schema + policy
 from server import directive_store as _ds  # noqa: E402
-from server import directive_learner as _dl  # noqa: E402
 from server import agent_runner as _agent_runner  # noqa: E402
 from server import task_orchestrator as _to  # noqa: E402,F401
 from server import rate_limiter as _rl  # noqa: E402
@@ -250,7 +249,6 @@ def init_bridge_state(config_dir: Path | str | None = None) -> Path:
     _endpoint_usage.init(CONFIG_DIR)
     _ui_telemetry.init(CONFIG_DIR)
     _ds.init(CONFIG_DIR)
-    _dl.set_templates_path(CONFIG_DIR / "directive_templates.json")
     _BRIDGE_STATE_CONFIG_DIR = CONFIG_DIR
     return CONFIG_DIR
 

@@ -315,12 +315,14 @@ def get_metrics(ctx: "RouteContext") -> tuple[int, Any]:
     return 200, payload
 
 def get_directives_stats(ctx: "RouteContext") -> tuple[int, Any]:
-    from server.bridge import _ds, _dl
+    from server import directive_learner as _dl
+    from server.bridge import _ds
     records = _ds.read_records()
     return 200, _dl.stats_snapshot(records)
 
 def get_directives_suggest(ctx: "RouteContext") -> tuple[int, Any]:
-    from server.bridge import _ds, _dl
+    from server import directive_learner as _dl
+    from server.bridge import _ds
     params = ctx.get("params", {})
     gesture = params.get("gesture", "")
     agent_id = params.get("agent", "MAIN")

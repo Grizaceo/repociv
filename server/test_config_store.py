@@ -93,34 +93,6 @@ def test_get_profile_missing_returns_none(isolated_config: Path) -> None:
     assert config_store.get_profile("ghost") is None
 
 
-def test_get_harness_for_name(isolated_config: Path) -> None:
-    config_store.upsert_profile("H", "hermes")
-    assert config_store.get_harness_for_name("H") == "hermes"
-    assert config_store.get_harness_for_name("ghost") is None
-
-
-def test_first_profile_name(isolated_config: Path) -> None:
-    # Without auto-baseline, first read returns None.
-    assert config_store.first_profile_name() is None
-    config_store.upsert_profile("claude-dev", "claude")
-    # Only claude-dev exists, so it's first.
-    assert config_store.first_profile_name() == "claude-dev"
-    # User-inserted uppercase key "A" sorts before claude-dev.
-    config_store.upsert_profile("A", "claude")
-    assert config_store.first_profile_name() == "A"
-    # Test with reset_to_default - "H" is first alphabetically.
-    config_store.reset_to_default()
-    assert config_store.first_profile_name() == "H"
-
-
-def test_valid_harnesses_returns_frozenset(isolated_config: Path) -> None:
-    harnesses = config_store.valid_harnesses()
-    assert "hermes" in harnesses
-    assert "claude" in harnesses
-    assert "main" not in harnesses
-    assert "DAVI" not in harnesses
-
-
 def test_migrate_legacy_default_harness(isolated_config: Path) -> None:
     # Write the old-format config by hand.
     legacy_path = isolated_config / "config.json"
@@ -187,7 +159,7 @@ def test_atomic_write_does_not_corrupt_on_partial_failure(
         monkeypatch.setattr(os, "replace", real_replace)
     # The file should be unchanged because we use atomic rename.
     assert config_path.read_text() == snapshot
-    assert config_store.get_harness_for_name("H") == "hermes"
+    assert config_store.list_profiles()["H"]["harness"] == "hermes"
 
 
 def test_upsert_persists_to_disk(isolated_config: Path) -> None:

@@ -44,14 +44,7 @@ logger = logging.getLogger(__name__)
 INCIDENT_L0_CLEAN = 0
 INCIDENT_L1_SUSPICIOUS = 1
 INCIDENT_L2_HIGH_RISK = 2
-INCIDENT_L3_LAST_RESORT = 3
 
-INCIDENT_LABELS = {
-    INCIDENT_L0_CLEAN: "L0-CLEAN",
-    INCIDENT_L1_SUSPICIOUS: "L1-SUSPICIOUS",
-    INCIDENT_L2_HIGH_RISK: "L2-HIGH_RISK",
-    INCIDENT_L3_LAST_RESORT: "L3-LAST_RESORT",
-}
 
 # ── Result dataclasses ───────────────────────────────────────────────────────
 

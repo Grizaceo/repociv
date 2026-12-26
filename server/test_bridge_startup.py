@@ -193,7 +193,6 @@ class _FakeServer:
 def started(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Run main() once with every server and thread replaced; return what it wired."""
     from server import dispatch_ledger, sse_server, suvadu_tracker, task_recovery, websocket_handler
-    from server import directive_learner, directive_store
     from server import task_orchestrator
 
     order: list[str] = []
@@ -227,10 +226,6 @@ def started(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(suvadu_tracker, "start", lambda send: order.append("suvadu") or True)
     monkeypatch.setattr(
         bridge_startup.signal, "signal", lambda sig, fn: got.__setitem__("sigterm", fn)
-    )
-    monkeypatch.setattr(directive_store, "read_records", lambda: ["rec"])
-    monkeypatch.setattr(
-        directive_learner, "save_templates", lambda recs: got.__setitem__("saved", recs) or 1
     )
     _FakeServer.instances.clear()
     monkeypatch.setattr(bridge_startup, "ThreadingHTTPServer", _FakeServer)
@@ -281,11 +276,10 @@ def test_ws_invalid_command_is_logged_not_dispatched(started: dict[str, Any]) ->
     assert log["type"] == "log" and log["level"] == "warn" and "rejected" in log["msg"]
 
 
-def test_sigterm_stops_http_and_persists_directive_templates(started: dict[str, Any]) -> None:
+def test_sigterm_stops_http(started: dict[str, Any]) -> None:
     (server,) = _FakeServer.instances
     started["sigterm"](signal.SIGTERM, None)
     assert server.stopped.wait(2)
-    assert started["saved"] == ["rec"]
 
 
 def test_fatigue_prefers_manual_value_then_token_ledger(

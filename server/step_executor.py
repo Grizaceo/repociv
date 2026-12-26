@@ -80,7 +80,6 @@ def _stop_timed_out_step(
     )
 
 
-STALL_TIMEOUT_MS = 300_000  # 5 min — no events in this window → stall (Symphony §8.5A)
 STALL_WARN_SECONDS = 120  # log warning when step exceeds this duration
 
 # ─── Workspace safety invariants (Symphony §9.5 extraction) ──────────────────

@@ -7,8 +7,6 @@ import threading
 from http.server import ThreadingHTTPServer
 from typing import Any
 
-from server import directive_learner as _dl
-from server import directive_store as _ds
 from server import task_orchestrator as _to
 from server import token_ledger as _token_ledger
 
@@ -130,21 +128,6 @@ def main() -> None:
         print("\nBridge: SIGTERM recibido — cerrando limpiamente.")
         # Shutdown HTTP immediately so systemd doesn't see a hung service
         threading.Thread(target=server.shutdown, daemon=True).start()
-
-        # Persist learned directive templates with a hard timeout so a slow disk
-        # or contested lock doesn't turn us into a zombie with an open socket.
-        def _persist() -> None:
-            try:
-                records = _ds.read_records()
-                saved = _dl.save_templates(records)
-                if saved:
-                    print(f"Bridge: {saved} directive templates persisted.")
-            except Exception:
-                pass
-
-        persist_thread = threading.Thread(target=_persist, daemon=True)
-        persist_thread.start()
-        persist_thread.join(timeout=3.0)
 
     signal.signal(signal.SIGTERM, _handle_sigterm)
 
