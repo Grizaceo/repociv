@@ -1,6 +1,6 @@
-// ─── MCP connectivity poller (plan C2) ───────────────────────────────────────
-// Polls the bridge /health endpoint for its `mcp` liveness block and drives the
-// HUD indicator. Kept independent of BridgeEvents.checkHealth() because that
+// ─── Health poller: MCP indicator (plan C2) and GPU bar ──────────────────────
+// Polls the bridge /health endpoint for its `mcp` liveness block and its GPU
+// reading, so one request (and one nvidia-smi) feeds both HUD indicators. Kept independent of BridgeEvents.checkHealth() because that
 // path short-circuits the HTTP fetch while the WebSocket is connected — the MCP
 // indicator must stay fresh regardless of transport, so it owns its own cadence.
 import { bridgeUrl, bridgeHeaders } from '../bridgeEnv.ts';
@@ -8,9 +8,11 @@ import { isPollRegistered, registerPoll, type PollUnregister } from './pollSched
 
 const POLL_MS = 10_000;
 
-interface HealthMcp {
+interface Health {
   mcp?: { connected?: boolean; lastSeen?: number };
+  gpu?: { vramUsed?: number; vramTotal?: number; temp?: number } | null;
 }
+type OnGpu = (gpu: NonNullable<Health['gpu']> | null) => void;
 
 /**
  * MCP connectivity indicator (plan C2). "Connected" means the bridge saw a
@@ -38,15 +40,19 @@ function setMcpStatus(connected: boolean, lastSeen?: number): void {
 }
 
 /** One poll cycle. `fetchImpl` is injectable for tests. */
-export async function pollMcpStatusOnce(fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function pollMcpStatusOnce(
+  fetchImpl: typeof fetch = fetch,
+  onGpu?: OnGpu,
+): Promise<void> {
   try {
     const res = await fetchImpl(bridgeUrl('/health'), { headers: bridgeHeaders() });
     if (!res.ok) {
       setMcpStatus(false);
       return;
     }
-    const data = (await res.json()) as HealthMcp;
+    const data = (await res.json()) as Health;
     setMcpStatus(Boolean(data.mcp?.connected), data.mcp?.lastSeen);
+    onGpu?.(data.gpu ?? null);
   } catch {
     setMcpStatus(false);
   }
@@ -55,7 +61,7 @@ export async function pollMcpStatusOnce(fetchImpl: typeof fetch = fetch): Promis
 const POLL_ID = 'mcp-status';
 let stopPoll: PollUnregister | null = null;
 
-export function startMcpStatusPolling(): void {
+export function startMcpStatusPolling(onGpu: OnGpu): void {
   if (isPollRegistered(POLL_ID) || stopPoll) return;
-  stopPoll = registerPoll(POLL_ID, () => void pollMcpStatusOnce(), POLL_MS);
+  stopPoll = registerPoll(POLL_ID, () => void pollMcpStatusOnce(fetch, onGpu), POLL_MS);
 }

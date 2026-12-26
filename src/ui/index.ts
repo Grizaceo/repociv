@@ -30,7 +30,7 @@ export {
   toggleApprovalPanel,
   startApprovalPolling,
 } from './approvalPanel.ts';
-export { isHarnessPanelOpen, toggleHarnessPanel, startHarnessPolling } from './harnessPanel';
+export { isHarnessPanelOpen, toggleHarnessPanel } from './harnessPanel';
 export { initRoundtabletPanel } from './roundtabletPanel';
 
 // Re-export specific initialization helpers

@@ -40,6 +40,13 @@ describe('mcpStatus poller', () => {
     expect(el.textContent).toBe('MCP ●');
   });
 
+  it('hands the GPU reading of the same response to the GPU bar', async () => {
+    const onGpu = vi.fn();
+    const gpu = { vramUsed: 1, vramTotal: 8, temp: 40 };
+    await pollMcpStatusOnce(async () => makeRes({ mcp: {}, gpu }), onGpu);
+    expect(onGpu).toHaveBeenCalledWith(gpu);
+  });
+
   it('shows disconnected when mcp.connected is false', async () => {
     el.classList.add('mcp-online');
     await pollMcpStatusOnce(async () => makeRes({ mcp: { connected: false, lastSeen: 0 } }));

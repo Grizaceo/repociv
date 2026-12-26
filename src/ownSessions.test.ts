@@ -15,7 +15,6 @@ vi.mock('./ui/index.ts', () => ({
   appendApprovalCard: vi.fn(),
   setBridgeStatus: vi.fn(),
   setOperationTicker: vi.fn(),
-  updateGpuBar: vi.fn(),
   showNotification: vi.fn(),
 }));
 vi.mock('./pathfinding.ts', () => ({ aStarPath: vi.fn(() => []), invalidatePathCache: vi.fn() }));
@@ -138,7 +137,6 @@ describe('ownSessionEvents', () => {
       logEvent: vi.fn(),
       setBridgeStatus: vi.fn(),
       setOperationTicker: vi.fn(),
-      updateGpuBar: vi.fn(),
       appendChatChunk: vi.fn(),
       appendApprovalCard: vi.fn(),
       showNotification: vi.fn(),

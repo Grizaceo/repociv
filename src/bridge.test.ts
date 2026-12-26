@@ -10,7 +10,6 @@ vi.mock('./ui/index.ts', () => ({
   appendApprovalCard: vi.fn(),
   setBridgeStatus: vi.fn(),
   setOperationTicker: vi.fn(),
-  updateGpuBar: vi.fn(),
   showNotification: vi.fn(),
 }));
 
@@ -667,7 +666,7 @@ describe('BridgeEvents handleBridgeEvent', () => {
     bridge.stop();
   });
 
-  it('stop() clears health/gpu intervals and prevents SSE reconnect', async () => {
+  it('stop() clears the health interval and prevents SSE reconnect', async () => {
     const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
     const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
 

@@ -24,11 +24,13 @@ let _harnesses: HarnessDescriptor[] = [];
 function openHarnessPanel() {
   _visible = true;
   showPanel(_getOrCreate());
-  void _fetch();
+  _stopPoll ??= registerPoll('harness', () => void _fetch(), POLL_MS);
 }
 
 function closeHarnessPanel() {
   _visible = false;
+  _stopPoll?.();
+  _stopPoll = null;
   if (_panel) hidePanel(_panel);
 }
 
@@ -41,19 +43,7 @@ export function toggleHarnessPanel() {
   else openHarnessPanel();
 }
 
-export function startHarnessPolling() {
-  _stopPolling();
-  _stopPoll = registerPoll('harness', () => void _fetch(), POLL_MS);
-}
-
-// ─── Polling ──────────────────────────────────────────────────────────────────
-function _stopPolling() {
-  if (_stopPoll) {
-    _stopPoll();
-    _stopPoll = null;
-  }
-}
-
+// ─── Polling (only while the panel is open) ───────────────────────────────────
 async function _fetch() {
   try {
     const res = await fetch(bridgeUrl('/harnesses'), { headers: bridgeHeaders() });

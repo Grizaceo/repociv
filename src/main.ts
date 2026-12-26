@@ -22,10 +22,10 @@ import {
   initExternalLibs,
   updateResource,
   updateBadges,
+  updateGpuBar,
   toggleApprovalPanel,
   startApprovalPolling,
   toggleHarnessPanel,
-  startHarnessPolling,
   toggleTaskPanel,
   toggleKanbanPanel,
   initRoundtabletPanel,
@@ -421,18 +421,14 @@ async function bootstrap() {
   });
   document.getElementById('btn-harnesses')?.addEventListener('click', () => {
     toggleHarnessPanel();
-    if (isHarnessPanelOpen()) {
-      startHarnessPolling();
-      trackPanelOpen('harness');
-    }
+    if (isHarnessPanelOpen()) trackPanelOpen('harness');
   });
 
   const bridge = new BridgeEvents(state);
   bridge.rendererRef = renderer;
   bridge.start();
   startApprovalPolling();
-  startMcpStatusPolling();
-  startHarnessPolling();
+  startMcpStatusPolling(updateGpuBar);
 
   // First-run coachmark tour (plan B2): teach the core loop once. Delayed so
   // the canvas/HUD have settled and any onboarding panel has resolved.
