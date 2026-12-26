@@ -15,155 +15,79 @@
 
 ---
 
-## Prerequisites
+## 1. Try the demo
 
-| Dependency | Minimum Version | Check Command |
-|------------|----------------|---------------|
-| Node.js | 20.x | `node --version` |
-| npm | 10.x | `npm --version` |
-| Python | 3.11 | `python3 --version` |
-| pip | 24.x | `pip --version` |
+| Needs | Version | Check |
+|---|---|---|
 | Git | 2.x | `git --version` |
-| DuckDB | (via pip) | `python3 -c "import duckdb"` |
+| Node.js | 22.13 or newer (CI runs 24, see `.nvmrc`) | `node --version` |
+| Python, with `venv` | 3.11 or newer | `python3 --version` |
 
-Optional but recommended:
-- **tmux** (for the dev-start script with split panes)
-- **systemd** (for persistent bridge operation — Linux/WSL2 only)
-- **Docker** (for containerized agent execution)
-- **NVIDIA GPU with CUDA** (for GPU monitoring features)
-
----
-
-## Step 1: Clone the Repository
+On Debian and Ubuntu `venv` is a separate package: `sudo apt install python3-venv`.
+On Windows, work inside WSL.
 
 ```bash
-git clone <repo-url> repociv
+git clone --depth 1 https://github.com/Grizaceo/repociv.git
 cd repociv
+npm run demo
 ```
+
+The first run installs both sets of dependencies inside the folder
+(`node_modules/` and `.venv/`). When the box with the addresses appears, open
+`http://localhost:5473`. You should see a hex map with three cities:
+`pipeline-utils`, `sentinel-flask` and `taskforge`.
+
+The demo stores its state in a temporary folder that is deleted on `Ctrl+C`, uses
+its own ports, and ignores `.env`, so it never mixes with a real installation.
 
 ---
 
-## Step 2: Install Frontend Dependencies
-
-```bash
-npm install
-```
-
-This installs TypeScript, Vite, Vitest, Valibot (schema validation),
-xterm.js (terminal panel), and Lucide (icons).
-
-### Generate assets (mandatory before first run)
-
-PNG/WebP atlases and 3D textures are **not** tracked in git. Generate them once after clone:
-
-```bash
-npm run assets
-npm run assets:3d
-```
-
-Without this step the map may render without terrain, props, or the isometric office view.
-
----
-
-## Step 3: Install Backend Dependencies
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-Packages installed: pytest, httpx, aiohttp, requests, pydantic,
-duckdb (required for the event ledger), PyYAML.
-
-The `.venv` directory is gitignored. You need to activate it in every
-terminal where you run the bridge (`source .venv/bin/activate`).
-
----
-
-## Step 4: Configure Environment
+## 2. Run it on your repos
 
 ```bash
 cp .env.example .env
+# edit .env: REPOCIV_MAP_ROOT=~/projects   (each subfolder becomes a city)
+npm start
 ```
 
-The defaults work out of the box for local single-user development:
+Open `http://localhost:5273`. On the first load a guide lists the folders it
+found and lets you choose which ones to show.
+
+| Command | What it does |
+|---|---|
+| `npm start` | Starts the bridge and the UI, and checks they answer |
+| `npm start -- --tmux` | The same, inside a tmux session you can detach from |
+| `npm stop` | Stops both |
+| `npm run health` | Says whether each part is healthy |
+
+The settings most people touch:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| VITE_PORT | 5273 | Frontend dev server port |
-| BRIDGE_PORT | 5274 | Python bridge API port |
-| REPOCIV_TOKEN | (empty) | Auth token. Empty = localhost-only dev mode |
-| WORKSPACE_ROOT | ~/.hermes/workspace/repos | Where repo-cities are scanned from |
-| HERMES_URL | http://localhost:8642/v1/chat/completions | Hermes agent API endpoint |
-| HERMES_MODEL | minimax-m2.6 | Default model for Hermes bridge calls |
-| REPOCIV_CONFIG_DIR | ~/.repociv | State root for every store (`server/state_paths.py`) |
+| `REPOCIV_MAP_ROOT` | (empty) | Folder whose subfolders become cities. Falls back to `WORKSPACE_ROOT` |
+| `REPOCIV_PORT` / `BRIDGE_PORT` / `BRIDGE_WS_PORT` | 5273 / 5274 / 5275 | UI, bridge and WebSocket ports |
+| `REPOCIV_TOKEN` | (empty) | Empty means localhost only, no login. Required for remote access |
+| `HERMES_URL` | `http://localhost:8642/v1/chat/completions` | Hermes gateway, only if you use Hermes |
+| `REPOCIV_CONFIG_DIR` | `~/.repociv` | Where RepoCiv keeps its own state |
 
-If you are not using the Hermes agent ecosystem, set WORKSPACE_ROOT to
-any directory containing subdirectories you want to see as cities on the map.
-RepoCiv will scan each subdirectory and render it as a city.
-
-To generate a production token:
+To run the two processes by hand, for example while developing:
 
 ```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
+source .venv/bin/activate && python3 -m server.bridge   # terminal 1
+npm run dev                                             # terminal 2
 ```
 
 ---
 
-## Step 5: Start the System
+## 3. Connect an agent
 
-### Option A: Two Terminals (recommended for first time)
+The map works without any agent. To give orders you need at least one CLI
+installed and signed in on the same machine: Claude Code, Codex, Cursor,
+OpenClaw or Hermes. `npm run connect` lists the ones RepoCiv found and can give
+them RepoCiv's tools (MCP); the same list is under **Settings (`F11`) → Conexiones**.
 
-Terminal 1 — Backend bridge:
-
-```bash
-cd repociv
-source .venv/bin/activate
-python3 -m server.bridge
-```
-
-You should see:
-```
-INFO:bridge:Started on port 5274
-INFO:bridge:Event store at ~/.repociv/events.jsonl
-```
-
-Terminal 2 — Frontend:
-
-```bash
-cd repociv
-npm run dev
-```
-
-You should see:
-```
-VITE v6.x  ready in 500ms
-  -> Local: http://localhost:5273/
-```
-
-### Option B: Dev Start Script
-
-```bash
-./scripts/dev-start.sh --tmux
-```
-
-This opens a tmux session with two panes: bridge (left) and frontend (right).
-
----
-
-## Step 6: Open the Dashboard
-
-Open `http://localhost:5273` in your browser.
-
-If everything is working:
-- You will see a dark-themed hexagonal map with cities
-- Each city represents a subdirectory in your workspace
-- Cities are labeled with directory names
-- The top bar shows agent roster (empty initially)
-- The bottom bar shows bridge status (should be green/connected)
-
-If the map is blank or shows "Bridge offline", go to Troubleshooting below.
+If you also want the sessions you open in your own terminal to appear on the
+map, install the position hooks: [HARNESS_HOOKS.md](HARNESS_HOOKS.md).
 
 ---
 
@@ -212,25 +136,21 @@ dev server, and it should come up when you ask for it.
 
 | Key | Action |
 |-----|--------|
-| Q/W/E/O/C/X/R | Spawn MAIN / WORKER / SCOUT / OPENCLAW / CLAUDE / CODEX / CURSOR |
-| 1-9 | Select agent by roster slot |
-| Space | Cycle to next idle agent |
-| Tab | Cycle through all agents |
-| G | Toggle hex grid overlay |
-| F | Toggle debug overlay |
-| V | Toggle fog of war |
-| P | Open Priority Matrix panel |
-| Enter | Open side panel |
-| M | Enter Move mode (click target hex) |
-| S | Send selected unit to rest |
-| ? | Show keyboard help overlay |
+| `Ctrl+E` / `Ctrl+X` / `Ctrl+Q` / `R` | New Claude / Codex / Hermes / Cursor session |
+| Arrows, `W` `A` `S` `D` | Move the camera |
+| `Q` / `E` | Rotate the 3D map |
+| `2` / `3` | Switch between the 2D and 3D map |
+| `Space` | Go to the next idle agent |
+| `Tab` | Go through all active sessions |
+| `Ctrl+A` | Pending approvals |
+| `F6` / `F9` / `F10` / `F11` | Kanban, tasks, activity log, settings |
+| `?` | The full list |
 
-### Spawning Your First Agent
+### Starting your first session
 
-1. Press **Q** to spawn MAIN (your first unit — the harness-aware orchestrator slot)
-2. A blue unit will appear on a random city on the map
-3. Click the unit to see its status panel on the right
-4. The unit will start walking toward the nearest city
+1. Press `Ctrl+E` (Claude) or the shortcut of the CLI you have.
+2. Choose the repo and confirm. A unit appears next to that city.
+3. Write to it in the side panel. Out of the box, sending a message counts as approving it. To review each order first, turn off **Auto-aprobar comandos de chat** in Settings (`F11`); orders then wait in **Aprobaciones** (`Ctrl+A`).
 
 ### Switching to Local View
 
@@ -240,17 +160,11 @@ dev server, and it should come up when you ask for it.
 4. Agents walk between workbenches based on priority scores
 5. Press **Esc** to return to the macro map
 
-> **Note:** key `3` toggles 2D (`flat`) ↔ WebGL (`webgl`) on the macro map — it does not enter local view.
-
 ---
 
-## Running Your First Mission
+## Sending work through the API
 
-RepoCiv is a **passive dashboard**: it visualizes agents but does not
-automatically run them unless connected to an agent backend (Hermes).
-Here is how to start a mission manually:
-
-### Through the Bridge API
+Anything the UI does goes through the bridge, so a script can do it too:
 
 ```bash
 curl -X POST http://localhost:5274/commands \
@@ -258,58 +172,13 @@ curl -X POST http://localhost:5274/commands \
   -d '{
     "type": "inspect_repo",
     "target": "my-repo",
-    "payload": {
-      "task": "review this repo for outdated documentation"
-    }
+    "payload": { "task": "review this repo for outdated documentation" }
   }'
 ```
 
-If a token is configured:
-
-```bash
-curl -X POST http://localhost:5274/commands \
-  -H "X-RepoCiv-Token: your-token-here" \
-  -H "Content-Type: application/json" \
-  -d '{...}'
-```
-
-### Through the UI
-
-1. Select a city on the hex map
-2. Open the Priority Panel (P key)
-3. Priority Matrix will show scored files
-4. Click "Assign to Agent" on a CRIT or HIGH priority item
-5. Select which agent should handle it
-
-### What Happens Next
-
-1. A unit on the map will start walking toward the target city
-2. The agent's fatigue bar will decrease as it travels
-3. Once at the city, the agent enters "Working" state
-4. SSE events stream progress back to the UI
-5. When complete, the mission is logged in the Event Store
-6. You can see mission history in the Timeline panel (F10)
-
----
-
-## Managing Agent Fatigue
-
-Agents have a fatigue system (XCOM-style). The more they work, the slower
-they become:
-
-- **Green bar**: agent is rested (fatigue > 60%)
-- **Yellow bar**: agent is tired (fatigue between 30-60%)
-- **Red bar**: agent is exhausted (fatigue < 30%)
-
-To recover fatigue:
-1. Select the tired agent
-2. Press S to send it to a Rest Area
-3. The agent will walk to a rest tile and recover over time
-4. Press S again to wake it up when rested
-
-Rest Areas are visible in local view (double-click a city to enter).
-Each Rest Area has a capacity and recovery rate, configurable in the
-Settings panel (F11).
+Add `-H "X-RepoCiv-Token: <token>"` if you set `REPOCIV_TOKEN`. The order shows
+up on the map and its history in the activity log (`F10`). The full reference is
+in [API.md](API.md).
 
 ---
 
@@ -319,7 +188,7 @@ Settings panel (F11).
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `Address already in use` | Port 5274 occupied | Kill existing process: `kill $(lsof -t -i:5274)` or change `BRIDGE_PORT` in `.env` |
+| `El puerto … lo usa otro programa` | Something else listens on that port | Close it, or set `REPOCIV_PORT`, `BRIDGE_PORT` and `BRIDGE_WS_PORT` in `.env` |
 | `ModuleNotFoundError` | Missing dependency | `source .venv/bin/activate && pip install -r requirements.txt` |
 | `duckdb not found` | Missing DuckDB | `pip install duckdb` — DuckDB is **required** for the event ledger |
 
@@ -327,22 +196,19 @@ Settings panel (F11).
 
 1. Check the bridge is running: `curl http://localhost:5274/health`
 2. Expected response: `{"ok": true, ...}`
-3. If no response: start the bridge first (`python3 -m server.bridge`)
-4. If response but still shows offline: check CORS settings in `.env`
-5. The frontend proxies `/bridge` to `localhost:5274` via Vite proxy
+3. If there is no response, run `npm start` and read `~/.repociv/logs/`
+4. The frontend proxies `/bridge` to `localhost:5274` via Vite proxy
 
 ### Map is empty / no cities showing
 
-1. Check your WORKSPACE_ROOT in `.env` — it should point to a directory
-   containing subdirectories (each will become a city)
-2. Default: `~/.hermes/workspace/repos` — create it if it doesn't exist
-3. Each subdirectory should have at least a `README.md` or `package.json`
-   to be recognized as a repo
+1. Check `REPOCIV_MAP_ROOT` in `.env`: it must point to a folder that contains
+   your repos, not to a repo
+2. Open the onboarding guide again and check which repos are selected
 
 ### SSE events not streaming
 
 1. Check the bridge logs for errors
-2. Test with curl: `curl -N http://localhost:5274/events`
+2. Test with curl: `curl -N -H "Accept: text/event-stream" http://localhost:5274/events`
 3. If curl works but the browser doesn't, check for browser SSE limits
    (most browsers support 6 concurrent SSE connections)
 
@@ -414,8 +280,8 @@ servidor vos.
 
 ## Docker: agentes aislados (opcional)
 
-RepoCiv **no** empaqueta el dashboard (Vite + bridge) en Docker hoy. La imagen
-`repociv-agent` es solo para ejecutar misiones WORKER en contenedor cuando el bridge
+Para correr el dashboard en Docker, ver [DOCKER.md](DOCKER.md). La imagen
+`repociv-agent` es otra cosa: sirve para ejecutar misiones WORKER en contenedor cuando el bridge
 tiene `REPOCIV_AGENT_CONTAINER=1` (ver `server/container_runtime.py`).
 
 ```bash

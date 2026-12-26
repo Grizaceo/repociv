@@ -115,7 +115,7 @@ Concrete metrics to consider the alpha "successful":
   the informative e2e `e2e/render-mode-parity.spec.ts` (real boot, needs
   GPU). Three.js loads lazy: it never enters the eager bundle of the 2D
   mode (`vendor-three` chunk).
-- Documenting what real usage teaches in `docs/implementation_plan.md` or
+- Documenting what real usage teaches in `docs/archive/implementation_plan.md` or
   a future `docs/DOGFOODING_NOTES.md`.
 
 ## What is **in scope, but on a parallel branch** (does not touch trunk)

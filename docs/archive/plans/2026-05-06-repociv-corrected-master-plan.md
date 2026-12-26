@@ -143,7 +143,7 @@ Volver RepoCiv a estado compilable, chequeable y mínimamente confiable para seg
 ## Objetivo
 Que el repo deje de mentirse respecto de su propio estado.
 
-## B1. Corregir `docs/implementation_plan.md`
+## B1. Corregir `docs/archive/implementation_plan.md`
 **Problema:** sobredeclara cierre y madurez.
 
 **Acciones:**

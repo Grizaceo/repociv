@@ -15,7 +15,7 @@
 
 ![Vista macro 2D](docs/design/screenshots/macro-2d-view.jpg) | ![Vista 3D WebGL pulida](docs/design/screenshots/3d-polished-overview.png)
 --- | ---
-*Mapa hexagonal 2D plano — el clásico, rápido y completo.* | *Render 3D WebGL (Three.js r175) — pase low-poly facetado estilo Civ V: biomas, bosques densos, ciudades amuralladas y hora dorada. Unidades con spawn/despawn, ciudades que crecen por niveles, niebla de guerra con transiciones.*
+*Mapa hexagonal 2D plano — el clásico, rápido y completo.* | *Render 3D WebGL (Three.js) — pase low-poly facetado estilo Civ V: biomas, bosques densos, ciudades amuralladas y hora dorada. Unidades con spawn/despawn, ciudades que crecen por niveles, niebla de guerra con transiciones.*
 
 ![Demo: agente responde desde el mapa](docs/design/screenshots/demo-chat-untracked-files.jpg)
 *Haz clic en una ciudad del mapa, pregúntale a tu agente qué hay ahí — el agente inspecciona el repo real y responde.*
@@ -63,71 +63,42 @@ Es single-user por diseño: un tablero para coordinar tu propio ecosistema de ag
 
 ---
 
-## Quick Start
+## Probarlo en dos minutos
 
-### Opción A — Docker (recomendado para probarlo)
+Necesitas Git, Node 22.13 o superior (el CI usa la 24) y Python 3.11 o superior con `venv`. En Windows, usa WSL.
 
 ```bash
-git clone https://github.com/Grizaceo/repociv.git
+git clone --depth 1 https://github.com/Grizaceo/repociv.git
 cd repociv
-export MAP_ROOT="$HOME/projects"   # carpeta cuyas hijas se vuelven ciudades
-docker compose up --build
-# Abre http://localhost:5273
+npm run demo
 ```
 
-Ver [docs/DOCKER.md](docs/DOCKER.md) para referencia completa (mapeo de puertos, env vars, troubleshooting). La imagen corre bridge + Vite en un solo container — no necesitas Python ni Node en el host.
+Abre `http://localhost:5473`. La primera vez el comando instala las dependencias
+dentro de la carpeta; después arranca en segundos. Muestra tres repos de ejemplo,
+no necesita Hermes, ni token, ni `.env`, y al salir con `Ctrl+C` borra lo que
+guardó. Para ver tus carpetas de la misma forma: `npm run demo -- ~/projects`.
 
-### Opción B — Instalación local
+Sin una CLI de agentes instalada puedes recorrer el mapa, las oficinas y los
+paneles; para dar órdenes necesitas al menos una (ver [Integración con agentes](#integración-con-agentes)).
 
-### 1. Clonar e instalar
+## Instalarlo para usarlo a diario
 
 ```bash
-git clone https://github.com/Grizaceo/repociv.git
-cd repociv
-
-# Frontend
-npm install
-
-# Backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Assets (obligatorio antes del primer arranque — no están en git)
-npm run assets
-npm run assets:3d
+REPOCIV_MAP_ROOT=~/projects npm start     # carpeta cuyas hijas se vuelven ciudades
 ```
 
-> **Assets obligatorios.** Los atlases PNG/WebP y texturas 3D no se versionan en git.
-> Tras clonar, ejecuta `npm run assets` y `npm run assets:3d` antes de `npm run dev`
-> o el mapa puede aparecer sin terreno, props u oficina isométrica.
+Abre `http://localhost:5273`. La guía inicial te deja elegir qué repos mostrar.
+`npm stop` lo detiene y `npm run health` dice si está sano. Para no repetir la
+variable, copia `.env.example` a `.env` y edítala ahí.
 
-### 2. Configurar
+**Con Docker**, sin Python ni Node en tu equipo:
 
 ```bash
-cp .env.example .env
-# Edita .env si tu carpeta de repos no está en ~/.hermes/workspace/repos
-# La variable clave: REPOCIV_MAP_ROOT=~/tu/carpeta/de/repos
+export MAP_ROOT="$HOME/projects"
+docker compose up --build                 # http://localhost:5273
 ```
 
-### 3. Levantar
-
-```bash
-# Opción A: dos terminales
-
-# Terminal 1 — Backend
-python3 -m server.bridge
-
-# Terminal 2 — Frontend
-npm run dev
-```
-
-```bash
-# Opción B: tmux (una sola sesión)
-./scripts/dev-start.sh --tmux
-```
-
-Abre `http://localhost:5273`. Verás el **Imperial Map** con tus repos como ciudades.
+Más detalle en [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) y [docs/DOCKER.md](docs/DOCKER.md).
 
 ---
 
@@ -154,7 +125,7 @@ REPOCIV_MAP_ROOT=~/projects
 
 ```
 ┌─────────────────────────────────────────────┐
-│  ThreeMapRenderer   (src/three/)*           │  ← Renderizador WebGL 3D (Three.js r175)
+│  ThreeMapRenderer   (src/three/)*           │  ← Renderizador WebGL 3D (Three.js)
 │  Canvas 2D Renderer (src/renderer.ts)        │  ← Dibujo 2D hex normal (fallback)
 │  Minimap Renderer   (src/minimapRenderer.ts) │     minimapa, unidades, ciudades
 ├─────────────────────────────────────────────┤
@@ -181,7 +152,7 @@ REPOCIV_MAP_ROOT=~/projects
        └─ ...
 ```
 
-- **Macro:** hex map en 2D (por defecto) o 3D WebGL — tecla `3` o botón en barra superior alterna `flat` ↔ `webgl`
+- **Macro:** hex map en 3D WebGL (por defecto) o 2D — las teclas `2` y `3` o el botón de la barra superior alternan; sin GPU arranca en 2D
 - **Local:** doble-click en una ciudad → oficina isométrica 2.5D generada desde la estructura del repo
   - **Salas** = carpetas, coloreadas por zona (`team_cluster` azul, `focus` violeta, `break` verde, `infra` concreto)
   - **Workbenches** (`×`) = archivos priorizados por la Priority Matrix — A* cacheado (≤300 hexes)
@@ -275,14 +246,8 @@ misión o `null`.
 
 ## Fatigue System
 
-El estado de fatiga y las áreas de descanso viven en `GameState`
-(`src/game.ts`): `updateUnitFatigue`, `getUnitFatigue`, `decayUnitFatigue`,
-`addRestArea` y `removeRestArea`. El bridge puede actualizar la fatiga mediante
-eventos de contexto.
-
-```
-effectiveSpeed = maxFatigue > 0 ? fatigue / maxFatigue : 1
-```
+Cada unidad muestra cuánto contexto le queda. El bridge actualiza el dato y una
+unidad más cansada camina más lento.
 
 Thresholds configurables en `Settings Panel` (`F11`) o en `src/gameConfig.ts`.
 

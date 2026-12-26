@@ -122,7 +122,7 @@ Métricas concretas para considerar el alpha "exitoso":
 - **Conectar CLIs agénticos desde Configuración** (Claude Code, Codex, Gemini
   CLI, opencode, Cursor, Copilot CLI): escribe la entrada MCP de RepoCiv en la
   configuración de cada CLI, con respaldo. Detalle en `docs/MCP.md`.
-- Documentar lo que se aprende del uso real en `docs/implementation_plan.md`
+- Documentar lo que se aprende del uso real en `docs/archive/implementation_plan.md`
   o en un futuro `docs/DOGFOODING_NOTES.md`.
 
 ## Lo que **sí pero en branch paralela** (no toca trunk)
