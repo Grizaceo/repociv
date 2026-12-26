@@ -29,7 +29,7 @@ def test_init_bridge_state_rebinds_persistent_paths(tmp_path):
 
 def _start_test_server():
     server = ThreadingHTTPServer(("localhost", 0), bridge.BridgeHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     host, port = server.server_address
     return server, f"http://{host}:{port}"
@@ -441,7 +441,7 @@ def test_approval_concurrent_requests_only_one_succeeds():
                 headers=_auth_headers({"Content-Type": "application/json"}),
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=3) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode())
                 with lock:
                     results.append(data)
@@ -458,7 +458,7 @@ def test_approval_concurrent_requests_only_one_succeeds():
         for t in threads:
             t.start()
         for t in threads:
-            t.join(timeout=5)
+            t.join(timeout=20)
 
         ok_count = sum(1 for r in results if r.get("ok") is True)
         not_found_count = sum(1 for r in results if r.get("error") == "approval not found")

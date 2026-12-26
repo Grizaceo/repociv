@@ -269,7 +269,7 @@ class TestPendingEndpoints:
         _bridge.REPOCIV_TOKEN = "test-token-fixture-not-a-secret"
         server = ThreadingHTTPServer(("localhost", 0), BridgeHandler)
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         t.start()
         try:
             req = urllib.request.Request(
@@ -294,7 +294,7 @@ class TestPendingEndpoints:
         _bridge.REPOCIV_TOKEN = "test-token-fixture-not-a-secret"
         server = ThreadingHTTPServer(("localhost", 0), BridgeHandler)
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         t.start()
         try:
             data = json.dumps(body).encode()
@@ -475,7 +475,7 @@ class TestNewPendingEndpoints:
         _bridge.REPOCIV_TOKEN = "test-token-fixture-not-a-secret"
         server = ThreadingHTTPServer(("localhost", 0), BridgeHandler)
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         t.start()
         try:
             data = json.dumps(body).encode()
