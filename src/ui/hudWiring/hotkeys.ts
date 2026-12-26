@@ -51,6 +51,7 @@ import { trackHotkey, trackPanelOpen } from '../analytics.ts';
 import { isPickerOpen } from '../chat/slashPicker.ts';
 import { isCommandPaletteOpen } from '../commandPalette.ts';
 import { sharedIdleFinder } from '../idleAgentFinder.ts';
+import { rtsHandleKey, rtsOnEscape } from '../../rts/rtsBinding.ts';
 
 export function wireHotkeys(
   renderer: Renderer,
@@ -161,6 +162,7 @@ export function wireHotkeys(
         return;
       }
       closeSettingsPanel();
+      rtsOnEscape();
       if (state.selectedUnit) {
         state.selectUnit(null);
         renderer.selectUnit(null);
@@ -170,6 +172,11 @@ export function wireHotkeys(
     }
 
     if (inField) return;
+
+    // RTS layer: Alt/Shift+1..9 control groups, Alt+Shift+1..9 assign, L jump
+    // to the newest alert. Runs before the dock digits so a modified digit
+    // never also selects a dock slot.
+    if (rtsHandleKey(e)) return;
 
     // N still manages the profile registry; session creation always goes through
     // the wizard so profile + territory + mission are explicit before dispatch.

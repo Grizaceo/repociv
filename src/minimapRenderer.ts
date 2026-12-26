@@ -3,6 +3,22 @@ import { type Camera } from './hex.ts';
 import { type GameState } from './game.ts';
 import { TERRAIN_COLOR } from './map.ts';
 import { HEX_SIZE } from './constants.ts';
+import type { Axial } from './hex.ts';
+
+/** A minimap ping: an expanding ring where an alert happened (RTS layer). */
+export interface MinimapPing {
+  coord: Axial;
+  color: string;
+  bornAt: number;
+}
+
+export const PING_LIFETIME_MS = 3000;
+const MAX_PINGS = 12;
+
+/** Pings still alive at `now`, oldest dropped first past the cap. */
+export function livePings(pings: readonly MinimapPing[], now: number): MinimapPing[] {
+  return pings.filter((p) => now - p.bornAt < PING_LIFETIME_MS).slice(-MAX_PINGS);
+}
 
 export class MinimapRenderer {
   private bounds = { minQ: 0, maxQ: 0, minR: 0, maxR: 0, minS: 0, maxS: 0 };
@@ -11,7 +27,18 @@ export class MinimapRenderer {
   private lastFog = true;
   private lastRevealedCount = -1;
 
+  private pings: MinimapPing[] = [];
+
   constructor(private state: GameState) {}
+
+  /** Flash a ring on the minimap at an axial hex. */
+  ping(coord: Axial, color = '#ff5a3c', now = performance.now()): void {
+    this.pings = livePings([...this.pings, { coord, color, bornAt: now }], now);
+  }
+
+  hasLivePings(now = performance.now()): boolean {
+    return this.pings.some((p) => now - p.bornAt < PING_LIFETIME_MS);
+  }
 
   private computeBounds() {
     let minQ = Infinity,
@@ -105,6 +132,28 @@ export class MinimapRenderer {
       const y = rowY(u.coord.q, u.coord.r);
       ctx.fillStyle = u.color;
       ctx.fillRect(x - 1, y - 1, 4, 4);
+    }
+
+    // RTS pings: expanding rings, two pulses over the lifetime.
+    if (this.pings.length > 0) {
+      const now = performance.now();
+      this.pings = livePings(this.pings, now);
+      for (const p of this.pings) {
+        const t = (now - p.bornAt) / PING_LIFETIME_MS; // 0..1
+        const pulse = (t * 2) % 1;
+        const x = padX + (p.coord.q - minQ) * cellW + cellW / 2;
+        const y = rowY(p.coord.q, p.coord.r) + cellH / 2;
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, 3 + pulse * 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = p.color;
+        ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+        ctx.restore();
+      }
     }
 
     // Viewport indicator

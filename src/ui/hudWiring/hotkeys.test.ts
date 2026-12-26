@@ -389,3 +389,37 @@ describe('wireHotkeys — Escape chain and the map editor', () => {
     expect(m.closeMapEditor).not.toHaveBeenCalled();
   });
 });
+
+describe('wireHotkeys — RTS layer', () => {
+  it('asks the RTS controller before the dock digits, never inside a field or dialog', async () => {
+    const { setRtsController } = await import('../../rts/rtsBinding.ts');
+    const handleKey = vi.fn((e: { altKey?: boolean }) => !!e.altKey);
+    const clearSelection = vi.fn();
+    setRtsController({ handleKey, clearSelection } as never);
+    try {
+      installDom();
+      wire();
+      pressKey({ key: '1', code: 'Digit1', altKey: true } as never);
+      expect(handleKey).toHaveBeenCalledTimes(1);
+      expect(m.activeSessionDock).not.toHaveBeenCalled();
+
+      pressKey({ key: 'l', target: new FakeInputElement() });
+      expect(handleKey).toHaveBeenCalledTimes(1);
+
+      pressKey({ key: '1' });
+      expect(m.activeSessionDock).toHaveBeenCalled();
+
+      installDom({ dialog: true });
+      wire();
+      pressKey({ key: 'l' });
+      expect(handleKey).toHaveBeenCalledTimes(2); // the bare '1' above, not the dialog press
+
+      installDom();
+      wire();
+      pressEscape();
+      expect(clearSelection).toHaveBeenCalledTimes(1);
+    } finally {
+      setRtsController(null);
+    }
+  });
+});

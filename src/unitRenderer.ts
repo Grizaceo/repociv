@@ -90,6 +90,11 @@ export class UnitRenderer {
   private coordProjector: (coord: Axial) => { x: number; y: number } = (coord) =>
     axialToPixel(coord, HEX_SIZE);
 
+  /** RTS layer: agents in the multi-selection get a second ring. */
+  rtsSelected: (id: string) => boolean = () => false;
+  /** RTS layer: control-group numbers shown as a badge under the agent. */
+  rtsGroups: (id: string) => readonly number[] = () => [];
+
   constructor(
     private ctx: CanvasRenderingContext2D,
     private state: GameState,
@@ -304,6 +309,31 @@ export class UnitRenderer {
       ctx.beginPath();
       ctx.arc(0, 0, HEX_SIZE * 0.45, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (this.rtsSelected(unit.id)) {
+      ctx.strokeStyle = '#5fd4ff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, HEX_SIZE * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const groups = this.rtsGroups(unit.id);
+    if (groups.length > 0) {
+      const label = groups.join('·');
+      ctx.font = `bold ${Math.round(HEX_SIZE * 0.17)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(label).width + 6;
+      const by = HEX_SIZE * 0.5;
+      ctx.fillStyle = 'rgba(10,14,20,0.85)';
+      ctx.fillRect(-w / 2, by - 7, w, 14);
+      ctx.strokeStyle = '#5fd4ff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-w / 2, by - 7, w, 14);
+      ctx.fillStyle = '#5fd4ff';
+      ctx.fillText(label, 0, by);
     }
 
     // Nation ring: an agent carries the flag of the nation that owns the city

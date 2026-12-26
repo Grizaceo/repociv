@@ -425,6 +425,18 @@ const HANDLERS: HandlerByType = {
   },
 };
 
+// ─── Event taps ────────────────────────────────────────────────────────────
+// Read-only listeners that see every event after its handler ran (so state
+// already reflects it). The RTS layer reads its alert queue from here instead
+// of inferring alerts from state diffs. A tap must not throw into dispatch.
+export type BridgeEventTap = (evt: BridgeEvent, ctx: MessageContext) => void;
+const TAPS = new Set<BridgeEventTap>();
+
+export function addBridgeEventTap(tap: BridgeEventTap): () => void {
+  TAPS.add(tap);
+  return () => TAPS.delete(tap);
+}
+
 // ─── Public dispatch ───────────────────────────────────────────────────────
 export function dispatchBridgeEvent(ctx: MessageContext, evt: BridgeEvent): void {
   const handler = HANDLERS[evt.type] as Handler<BridgeEvent> | undefined;
@@ -436,4 +448,11 @@ export function dispatchBridgeEvent(ctx: MessageContext, evt: BridgeEvent): void
     return;
   }
   handler(ctx, evt);
+  for (const tap of TAPS) {
+    try {
+      tap(evt, ctx);
+    } catch (err) {
+      logger.warn('[bridge] event tap failed', err);
+    }
+  }
 }

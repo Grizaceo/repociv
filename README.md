@@ -338,6 +338,11 @@ operativo. `N` abre el wizard de nuevo perfil en `hotkeys.ts`, mientras que
 | `1`, `4`–`9` | Seleccionar sesión por slot (`2`/`3` están reservados para la vista) |
 | `Space` | Ciclar al siguiente héroe idle |
 | `Tab` | Ciclar todas las sesiones activas (propias y externas) |
+| `Alt+Shift+1`–`9` | Capa RTS: guardar la selección como grupo de control |
+| `Alt+1`–`9` / `Shift+1`–`9` | Capa RTS: seleccionar grupo; dos veces seguidas centra la cámara |
+| `L` | Capa RTS: saltar a la última alerta sin atender ([docs/RTS.md](docs/RTS.md)) |
+| `Shift`+clic en agente | Capa RTS: sumar o quitar agente de la selección múltiple |
+| `Ctrl`+arrastrar | Capa RTS: seleccionar agentes con un recuadro (`Ctrl+Shift` suma) |
 | `Enter` | Abrir/cerrar side panel |
 | `P` | Priority Matrix panel |
 | `M` | Modo Move |

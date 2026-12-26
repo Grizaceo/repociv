@@ -131,6 +131,13 @@ Métricas concretas para considerar el alpha "exitoso":
   mínimo (read-only) que se conecte al bridge local.
 - **`feat/eventos-binarios`** o cualquier optimización de transporte
   que no sea bloqueante para el flujo diario.
+- **`claude/repociv-rts-m1`** (2026-12-12, en exploración) — capa RTS para
+  atender muchos agentes en paralelo: grupos de control, cola de alertas leída
+  del bus de eventos, salto de cámara a la última alerta, pings en el minimapa,
+  selección múltiple, órdenes en lote por el flujo de aprobaciones existente y
+  HUD por agente. Vive solo en esa rama hasta que el dogfooding muestre que
+  baja el tiempo de atención; esta nota no cambia ninguna regla de este
+  documento. Detalle en `docs/RTS.md`.
 
 ## Lo que **no** está en scope (mover a v3.0 o no hacer)
 

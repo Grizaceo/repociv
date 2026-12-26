@@ -60,6 +60,8 @@ import { startMcpStatusPolling } from './ui/mcpStatus.ts';
 import { maybeStartFirstRunTour } from './ui/firstRunTour.ts';
 import { refreshCityList } from './ui/constructionPanel.ts';
 import { wireHUD, selectHero } from './ui/hudWiring.ts';
+import { bindRts } from './ui/rtsWiring.ts';
+import { rtsOnPrimarySelect } from './rts/rtsBinding.ts';
 import { nextSessionUnitId, spawnAcceptedSession } from './ui/hudWiring/spawn.ts';
 import { buildAgentSessionCommand } from './ui/agentSessionStart.ts';
 import { bindChatAgentLocator } from './ui/chat/panel.ts';
@@ -875,6 +877,7 @@ async function bootstrap() {
 
   // Canvas click → select unit / open city panels
   renderer.onUnitSelect = (unit) => {
+    rtsOnPrimarySelect(unit);
     if (unit) selectHero(unit, renderer, state, bridge);
     else {
       hideUnitPanel();
@@ -1326,6 +1329,12 @@ async function bootstrap() {
   });
 
   bindAgentAttentionStrip(state);
+  bindRts(
+    state,
+    renderer,
+    (unit) => selectHero(unit, renderer, state, bridge),
+    () => bridge.batcher.stats(),
+  );
 
   // Keep the unit panel in sync with state; external (Suvadu ext-*) selection
   // routes to the Agents panel instead of the mission composer.
