@@ -24,13 +24,14 @@ import {
 import { focusOwnChat } from './agentsPanel.ts';
 
 import { parsePendingWork, renderPendingWork, type PendingWorkSnapshot } from './pendingWork.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const POLL_MS = 3_000;
 let _pendingWork: PendingWorkSnapshot | null = null;
 let _pendingError = '';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface Task {
+export interface Task {
   key: string;
   repo: string;
   issueId: string;
@@ -268,7 +269,7 @@ function _render(): void {
         </tr>
       </thead>
       <tbody>
-        ${_tasks.map((t) => _taskRow(t)).join('')}
+        ${_tasks.map((t) => taskRow(t)).join('')}
       </tbody>
     </table>
   `,
@@ -286,7 +287,7 @@ function _render(): void {
   });
 }
 
-function _taskRow(t: Task): string {
+export function taskRow(t: Task): string {
   const color = _phaseColor(t.phase);
   const progress = _progressBar(t.stepCurrent, t.stepCount);
   const age = _age(t.startedAt || t.updatedAt);
@@ -294,17 +295,17 @@ function _taskRow(t: Task): string {
 
   return `
     <tr class="task-row">
-      <td class="task-repo" title="${_esc(t.repo)}">${_esc(t.repo.slice(0, 12))}</td>
-      <td class="task-issue" title="${_esc(t.issueId)}">${_activityButton(`task:${t.key}`, t.issueId)}</td>
+      <td class="task-repo" title="${escapeHtml(t.repo)}">${escapeHtml(t.repo.slice(0, 12))}</td>
+      <td class="task-issue" title="${escapeHtml(t.issueId)}">${_activityButton(`task:${t.key}`, t.issueId)}</td>
       <td class="task-phase">
-        <span class="task-phase-badge" style="background:${color}22;border-color:${color};color:${color}">${_esc(t.phase)}</span>
+        <span class="task-phase-badge" style="background:${color}22;border-color:${color};color:${color}">${escapeHtml(t.phase)}</span>
       </td>
       <td class="task-progress">${progress}</td>
-      <td class="task-age">${_esc(age)}</td>
+      <td class="task-age">${escapeHtml(age)}</td>
       <td class="task-actions">
         ${
           canCancel
-            ? `<button class="task-btn-cancel" data-key="${_esc(t.key)}" title="Cancelar tarea" aria-label="Cancelar tarea ${_esc(t.issueId)}">✕</button>`
+            ? `<button class="task-btn-cancel" data-key="${escapeHtml(t.key)}" title="Cancelar tarea" aria-label="Cancelar tarea ${escapeHtml(t.issueId)}">✕</button>`
             : ''
         }
       </td>
@@ -337,14 +338,6 @@ function _age(isoStr: string): string {
   } catch {
     return '—';
   }
-}
-
-function _esc(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 // ─── DOM ──────────────────────────────────────────────────────────────────────
@@ -386,30 +379,30 @@ function _getOrCreate(): HTMLElement {
 }
 
 function _activityButton(key: string, label: string, focusId = key): string {
-  return `<button data-focus-id="${_esc(focusId)}" data-activity="${_esc(key)}" aria-pressed="${activitySelection() === key}" style="--activity-color:${activityColor(key)}">⬡ ${_esc(label)}</button>`;
+  return `<button data-focus-id="${escapeHtml(focusId)}" data-activity="${escapeHtml(key)}" aria-pressed="${activitySelection() === key}" style="--activity-color:${activityColor(key)}">⬡ ${escapeHtml(label)}</button>`;
 }
 function _activityCard(a: PresentedActivity): string {
   const roots = a.processes.filter((p) => !a.processes.some((parent) => parent.pid === p.ppid));
-  return `<article class="activity-card" data-run="${_esc(a.id)}" style="--activity-color:${activityColor(a.key)}">
-    <div class="activity-card-heading">${_activityButton(a.key, a.title, `card:${a.id}`)}<span class="activity-state">${_esc(a.status)}</span></div>
-    <div class="activity-owner">${a.unit ? `Unidad: ${_esc(a.unitName || (a.title === a.unit ? a.unit : 'vinculada'))}` : 'Sin unidad vinculada'} · ${a.agent ? `Agente: ${_esc(a.agent)}` : !a.profile ? 'Propietario desconocido' : 'Agente no registrado'}</div>
-    <div class="activity-meta"><span>Harness: ${_esc(a.harness || 'no acreditado')}</span><span>Profile: ${_esc(a.profile || 'desconocido')}</span><span>${a.task ? 'Tarea vinculada' : 'Sin tarea vinculada en la historia cargada'}</span></div>
-    ${a.identityWarning ? `<p class="activity-warning">⚠ ${_esc(a.identityWarning)}</p>` : ''}
-    ${!a.commandId ? `<p class="activity-note">Familia detectada: ${_esc(a.processes[0]?.family || 'no disponible')}.</p>` : ''}
-    <div class="activity-card-actions"><button data-chronicle="${_esc(a.key)}" data-focus-id="chronicle:${_esc(a.id)}">Ver Crónica</button>${a.unit ? `<button data-unit="${_esc(a.unit)}" data-focus-id="unit:${_esc(a.id)}">Ver unidad</button>` : ''}</div>
-    <details data-detail-id="processes:${_esc(a.id)}"><summary data-focus-id="expand:${_esc(a.id)}">${a.processes.length} procesos · ${roots.length} raíces observadas${a.processes.length ? ` · ${a.processes.length - roots.length} descendientes` : ' · sin procesos en el último inventario'}</summary>
-    <ul class="activity-process-tree">${a.processes.map((p) => `<li data-process-pid="${p.pid}">${_activityButton(a.key, `PID ${p.pid} ← PPID ${p.ppid} · ${p.name}`, `pid:${p.processIdentity || p.pid}`)}<span>Estado SO: ${_esc(p.state)}${roots.includes(p) ? ' · raíz observada' : ' · descendiente'}</span><code>${_esc(p.processIdentity || 'Identidad de proceso no disponible')}</code></li>`).join('')}</ul></details>
-    <details data-detail-id="technical:${_esc(a.id)}"><summary data-focus-id="technical:${_esc(a.id)}">Identificadores y evidencia</summary><dl><dt>Selección compartida</dt><dd><code>${_esc(a.key)}</code></dd><dt>Comando / ejecución</dt><dd>${_esc(a.commandId || 'Sin ejecución vinculada')}</dd><dt>Unidad</dt><dd><code>${_esc(a.unit || 'Sin unidad vinculada')}</code></dd><dt>Sesión</dt><dd>Sin enlace canónico a una sesión nativa en esta proyección</dd><dt>Identidad al inicio</dt><dd>${a.registered ? 'Registro canónico del runner' : 'Datos no disponibles en la historia cargada'}</dd><dt>Historia</dt><dd>${a.events.length} eventos cargados · no acredita historia completa</dd></dl>${a.events
+  return `<article class="activity-card" data-run="${escapeHtml(a.id)}" style="--activity-color:${activityColor(a.key)}">
+    <div class="activity-card-heading">${_activityButton(a.key, a.title, `card:${a.id}`)}<span class="activity-state">${escapeHtml(a.status)}</span></div>
+    <div class="activity-owner">${a.unit ? `Unidad: ${escapeHtml(a.unitName || (a.title === a.unit ? a.unit : 'vinculada'))}` : 'Sin unidad vinculada'} · ${a.agent ? `Agente: ${escapeHtml(a.agent)}` : !a.profile ? 'Propietario desconocido' : 'Agente no registrado'}</div>
+    <div class="activity-meta"><span>Harness: ${escapeHtml(a.harness || 'no acreditado')}</span><span>Profile: ${escapeHtml(a.profile || 'desconocido')}</span><span>${a.task ? 'Tarea vinculada' : 'Sin tarea vinculada en la historia cargada'}</span></div>
+    ${a.identityWarning ? `<p class="activity-warning">⚠ ${escapeHtml(a.identityWarning)}</p>` : ''}
+    ${!a.commandId ? `<p class="activity-note">Familia detectada: ${escapeHtml(a.processes[0]?.family || 'no disponible')}.</p>` : ''}
+    <div class="activity-card-actions"><button data-chronicle="${escapeHtml(a.key)}" data-focus-id="chronicle:${escapeHtml(a.id)}">Ver Crónica</button>${a.unit ? `<button data-unit="${escapeHtml(a.unit)}" data-focus-id="unit:${escapeHtml(a.id)}">Ver unidad</button>` : ''}</div>
+    <details data-detail-id="processes:${escapeHtml(a.id)}"><summary data-focus-id="expand:${escapeHtml(a.id)}">${a.processes.length} procesos · ${roots.length} raíces observadas${a.processes.length ? ` · ${a.processes.length - roots.length} descendientes` : ' · sin procesos en el último inventario'}</summary>
+    <ul class="activity-process-tree">${a.processes.map((p) => `<li data-process-pid="${p.pid}">${_activityButton(a.key, `PID ${p.pid} ← PPID ${p.ppid} · ${p.name}`, `pid:${p.processIdentity || p.pid}`)}<span>Estado SO: ${escapeHtml(p.state)}${roots.includes(p) ? ' · raíz observada' : ' · descendiente'}</span><code>${escapeHtml(p.processIdentity || 'Identidad de proceso no disponible')}</code></li>`).join('')}</ul></details>
+    <details data-detail-id="technical:${escapeHtml(a.id)}"><summary data-focus-id="technical:${escapeHtml(a.id)}">Identificadores y evidencia</summary><dl><dt>Selección compartida</dt><dd><code>${escapeHtml(a.key)}</code></dd><dt>Comando / ejecución</dt><dd>${escapeHtml(a.commandId || 'Sin ejecución vinculada')}</dd><dt>Unidad</dt><dd><code>${escapeHtml(a.unit || 'Sin unidad vinculada')}</code></dd><dt>Sesión</dt><dd>Sin enlace canónico a una sesión nativa en esta proyección</dd><dt>Identidad al inicio</dt><dd>${a.registered ? 'Registro canónico del runner' : 'Datos no disponibles en la historia cargada'}</dd><dt>Historia</dt><dd>${a.events.length} eventos cargados · no acredita historia completa</dd></dl>${a.events
       .filter((e) => e.type === 'ExecutionIdentityRecorded')
       .map(
         (e) =>
-          `<p class="activity-note">Intento registrado · harness: ${_esc(String(e.data?.['harness'] || 'no disponible'))} · profile: ${_esc(String(e.data?.['profileName'] || 'no registrado'))} · proveedor seleccionado: ${_esc(String(e.data?.['provider'] || 'no registrado'))} · modelo seleccionado: ${_esc(String(e.data?.['model'] || 'no registrado'))}</p>`,
+          `<p class="activity-note">Intento registrado · harness: ${escapeHtml(String(e.data?.['harness'] || 'no disponible'))} · profile: ${escapeHtml(String(e.data?.['profileName'] || 'no registrado'))} · proveedor seleccionado: ${escapeHtml(String(e.data?.['provider'] || 'no registrado'))} · modelo seleccionado: ${escapeHtml(String(e.data?.['model'] || 'no registrado'))}</p>`,
       )
       .join('')}</details>
   </article>`;
 }
 function _activityContext(): string {
-  return `<div class="activity-context" role="status">${_esc(activityTitle(activitySelection()))}</div><p class="activity-note">Identidad registrada al inicio · procesos observados ahora. Un árbol externo no acredita propietario ni trabajo activo. Sin proceso no significa éxito.</p>`;
+  return `<div class="activity-context" role="status">${escapeHtml(activityTitle(activitySelection()))}</div><p class="activity-note">Identidad registrada al inicio · procesos observados ahora. Un árbol externo no acredita propietario ni trabajo activo. Sin proceso no significa éxito.</p>`;
 }
 export async function refreshTaskInventory(): Promise<void> {
   await _fetch(false);

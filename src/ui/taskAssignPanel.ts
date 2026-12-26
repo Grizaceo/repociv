@@ -4,6 +4,7 @@
 
 import type { LocalUnit, AgentTask } from '../types.ts';
 import { ensurePanel, hidePanel, showPanel, bindPanelAction } from './panelShell.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const POLL_MS = 250;
 
@@ -112,8 +113,8 @@ function _render(): void {
       <div class="task-assign-row" data-unit-id="${u.id}">
         <div class="task-assign-main">
           <span class="task-assign-icon" style="color:${u.color}">${icon}</span>
-          <span class="task-assign-name" style="color:${u.color}">${_esc(u.name)}</span>
-          <span class="task-assign-state">${_esc(u.state.replace(/_/g, ' '))}</span>
+          <span class="task-assign-name" style="color:${u.color}">${escapeHtml(u.name)}</span>
+          <span class="task-assign-state">${escapeHtml(u.state.replace(/_/g, ' '))}</span>
         </div>
         <div class="task-assign-meta">
           <div class="task-assign-fatigue" title="Fatiga ${fatiguePct}%">
@@ -142,14 +143,6 @@ function _render(): void {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function _esc(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function _getOrCreate(): HTMLElement {
   if (_panel) return _panel;
   _panel = ensurePanel(

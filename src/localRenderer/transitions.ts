@@ -26,11 +26,7 @@ export function createTransitionState(): TransitionState {
   };
 }
 
-export function startEnterTransition(
-  ts: TransitionState,
-  inputActive: { value: boolean },
-  _camZoom: { value: number },
-): void {
+export function startEnterTransition(ts: TransitionState, inputActive: { value: boolean }): void {
   inputActive.value = true;
   ts.state = 'entering';
   ts.startTime = performance.now();
@@ -69,7 +65,7 @@ export function tickIntroZoom(ts: TransitionState, now: number): { zoom: number;
   const t = Math.min(1, (now - ts.introZoomStart) / ts.introZoomDuration);
   const ease = 1 - Math.pow(1 - t, 3);
   const zoom = ts.introZoomFrom + (ts.introZoomTo - ts.introZoomFrom) * ease;
-  const active = t < 1;
-  if (!active) ts.introZoomActive = false;
-  return { zoom, active };
+  if (t >= 1) ts.introZoomActive = false;
+  // Still active on the last step, so the caller applies the final zoom too.
+  return { zoom, active: true };
 }

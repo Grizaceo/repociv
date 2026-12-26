@@ -9,6 +9,7 @@ import { ensurePanel, hidePanel, showPanel, bindPanelAction } from './panelShell
 import { renderEmptyState, clearEmptyState } from './emptyStates.ts';
 import { registerPoll, type PollUnregister } from './pollScheduler.ts';
 import { reconcileApprovalCards } from './approvalCards.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const POLL_MS = 3_000;
 
@@ -139,17 +140,17 @@ function _render() {
       const needsConfirm = item.risk === 'destructive' || item.risk === 'high';
 
       return `
-      <div class="ap-item" data-id="${_esc(item.id)}">
+      <div class="ap-item" data-id="${escapeHtml(item.id)}">
         <div class="ap-item-header">
-          <span class="ap-type">${_esc(item.type)}</span>
-          <span class="ap-risk" data-risk="${_esc(item.risk)}" title="Riesgo">${riskLabel}</span>
+          <span class="ap-type">${escapeHtml(item.type)}</span>
+          <span class="ap-risk" data-risk="${escapeHtml(item.risk)}" title="Riesgo">${riskLabel}</span>
           <span class="ap-age">${ageStr}</span>
         </div>
-        <div class="ap-target" title="${_esc(item.target)}">${_esc(item.target.slice(0, 50))}</div>
-        ${payloadPreview ? `<div class="ap-payload-expand" data-id="${_esc(item.id)}" title="Ver payload completo">${_esc(payloadPreview)}${payloadFull ? ' …' : ''}</div>` : ''}
+        <div class="ap-target" title="${escapeHtml(item.target)}">${escapeHtml(item.target.slice(0, 50))}</div>
+        ${payloadPreview ? `<div class="ap-payload-expand" data-id="${escapeHtml(item.id)}" title="Ver payload completo">${escapeHtml(payloadPreview)}${payloadFull ? ' …' : ''}</div>` : ''}
         <div class="ap-actions">
-          <button class="ap-approve${isConfirming ? ' confirming' : ''}" data-id="${_esc(item.id)}" data-needs-confirm="${needsConfirm}" aria-label="Aprobar comando ${_esc(item.id)}">${isConfirming ? '¿Confirmar?' : '✔ Aprobar'}</button>
-          <button class="ap-reject"  data-id="${_esc(item.id)}" aria-label="Rechazar comando ${_esc(item.id)}">✗ Rechazar</button>
+          <button class="ap-approve${isConfirming ? ' confirming' : ''}" data-id="${escapeHtml(item.id)}" data-needs-confirm="${needsConfirm}" aria-label="Aprobar comando ${escapeHtml(item.id)}">${isConfirming ? '¿Confirmar?' : '✔ Aprobar'}</button>
+          <button class="ap-reject"  data-id="${escapeHtml(item.id)}" aria-label="Rechazar comando ${escapeHtml(item.id)}">✗ Rechazar</button>
         </div>
       </div>
     `;
@@ -218,11 +219,4 @@ function _getOrCreate(): HTMLElement {
   );
   bindPanelAction(_panel, '#ap-close', closeApprovalPanel);
   return _panel;
-}
-
-function _esc(s: string): string {
-  return String(s).replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
 }

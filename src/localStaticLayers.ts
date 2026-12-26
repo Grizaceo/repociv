@@ -7,38 +7,10 @@ import {
   type IsoOfficeDrawContext,
 } from './isoOfficeSprites.ts';
 
-export interface StaticLayerBuildResult {
-  canvas: HTMLCanvasElement;
-}
-
 export interface IsoStaticLayerBuildResult {
   canvas: HTMLCanvasElement;
   offsetX: number;
   offsetY: number;
-}
-
-export function buildStaticLayer(
-  world: LocalWorld,
-  tileSize: number,
-  drawTile: (ctx: CanvasRenderingContext2D, tile: LocalTile) => void,
-): StaticLayerBuildResult {
-  const canvas = document.createElement('canvas');
-  canvas.width = world.width * tileSize;
-  canvas.height = world.height * tileSize;
-  const ctx = canvas.getContext('2d')!;
-
-  for (let y = 0; y < world.height; y++) {
-    for (let x = 0; x < world.width; x++) {
-      const tile = world.grid[y]![x]!;
-      if (tile.type === 'door') {
-        drawTile(ctx, { ...tile, type: 'floor' });
-      } else {
-        drawTile(ctx, tile);
-      }
-    }
-  }
-
-  return { canvas };
 }
 
 interface IsoStaticLayerOptions {

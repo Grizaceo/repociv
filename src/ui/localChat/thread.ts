@@ -5,6 +5,7 @@
 
 import type { LocalUnit } from '../../types.ts';
 import type { ChatMessage } from '../chat/state.ts';
+import { escapeHtml } from '../escapeHtml.ts';
 
 /**
  * Chat keys for the office transcript.
@@ -55,14 +56,6 @@ export function isEmptyThread(messages: ChatMessage[]): boolean {
 // Playwright specs), so the presentation is kept testable as data. feed.ts
 // assigns the result to innerHTML and owns the scroll position.
 
-function escapeText(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /** `md` renders a message body. Passed in so this module stays DOM-free and
  *  the real renderer (markdown + escaping) is injected by the caller. */
 export type MarkdownRenderer = (text: string) => string;
@@ -71,7 +64,7 @@ export function agentChipsHtml(keys: string[]): string {
   return keys
     .map(
       (k) =>
-        `<span class="local-chat-agent"><i>${escapeText(initialsOf(k))}</i>${escapeText(k.toUpperCase())}</span>`,
+        `<span class="local-chat-agent"><i>${escapeHtml(initialsOf(k))}</i>${escapeHtml(k.toUpperCase())}</span>`,
     )
     .join('');
 }
@@ -90,11 +83,11 @@ export function threadHtml(
       const who = m.role === 'user' ? 'TÚ' : key.toUpperCase();
       // User text is escaped: the side panel does the same, and a local-view
       // feed must not become an injection surface just because it is prettier.
-      const bodyHtml = m.role === 'user' ? escapeText(m.text) : md(m.text);
+      const bodyHtml = m.role === 'user' ? escapeHtml(m.text) : md(m.text);
       blocks.push(
-        `<article class="local-chat-msg ${side}" data-unit="${escapeText(key)}">` +
-          `<div class="local-chat-meta"><span>${escapeText(who)}</span>` +
-          `<time>${escapeText(m.timestamp)}</time></div>` +
+        `<article class="local-chat-msg ${side}" data-unit="${escapeHtml(key)}">` +
+          `<div class="local-chat-meta"><span>${escapeHtml(who)}</span>` +
+          `<time>${escapeHtml(m.timestamp)}</time></div>` +
           `<div class="local-chat-bubble">${bodyHtml}</div>` +
           `</article>`,
       );

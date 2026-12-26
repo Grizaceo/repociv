@@ -4,6 +4,7 @@
 // C1). This module is the pure palette: a registry + overlay UI + the global
 // hotkey. Commands are registered by src/ui/hudWiring/commands.ts where the
 // runtime (state/renderer/bridge) is in scope.
+import { escapeHtml } from './escapeHtml.ts';
 
 export interface PaletteCommand {
   /** Stable id (also used as a fallback label). */
@@ -148,13 +149,6 @@ function refresh(): void {
   renderList();
 }
 
-function esc(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
-}
-
 function renderList(): void {
   if (!_list) return;
   if (_filtered.length === 0) {
@@ -165,11 +159,11 @@ function renderList(): void {
   let lastGroup = '';
   _filtered.forEach((c, i) => {
     if (c.group !== lastGroup) {
-      html += `<li class="cmdk-group" role="presentation">${esc(c.group)}</li>`;
+      html += `<li class="cmdk-group" role="presentation">${escapeHtml(c.group)}</li>`;
       lastGroup = c.group;
     }
     html += `<li class="cmdk-item${i === _selected ? ' selected' : ''}" role="option" data-i="${i}" aria-selected="${i === _selected}">
-      <span class="cmdk-label">${esc(c.label)}</span>${c.hint ? `<span class="cmdk-hint">${esc(c.hint)}</span>` : ''}
+      <span class="cmdk-label">${escapeHtml(c.label)}</span>${c.hint ? `<span class="cmdk-hint">${escapeHtml(c.hint)}</span>` : ''}
     </li>`;
   });
   _list.innerHTML = html;

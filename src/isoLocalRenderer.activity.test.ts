@@ -81,8 +81,6 @@ function makeState(ctx: CanvasRenderingContext2D): IsoRenderState {
     doorOpenStates: new Map(),
     fpsValue: 60,
     onUnitRendered: null,
-    spawnZzz: vi.fn(),
-    spawnBreath: vi.fn(),
     darkenHex: (_hex: string) => _hex,
   } as unknown as IsoRenderState;
 }

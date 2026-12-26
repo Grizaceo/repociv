@@ -11,7 +11,6 @@
       }
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -34,7 +33,6 @@
     ],
     "climates": [],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -88,7 +86,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -123,7 +120,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.5],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -145,7 +141,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "-40.0°C", 0, 64],
-      ["random", 0.5],
       ["restore"]
     ]
   },
@@ -174,7 +169,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.5],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -196,7 +190,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "-20.0°C", 0, 64],
-      ["random", 0.5],
       ["restore"]
     ]
   },
@@ -225,7 +218,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.5],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -247,7 +239,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "0.0°C", 0, 64],
-      ["random", 0.5],
       ["restore"]
     ]
   },
@@ -276,7 +267,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.5],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -298,7 +288,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "10.0°C", 0, 64],
-      ["random", 0.5],
       ["restore"]
     ]
   },
@@ -327,7 +316,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -377,7 +365,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -427,7 +414,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -477,7 +463,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -527,7 +512,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -577,7 +561,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -627,7 +610,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -677,7 +659,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -727,7 +708,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -777,7 +757,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -827,7 +806,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -877,7 +855,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -930,7 +907,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -983,7 +959,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.8],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1008,7 +983,6 @@
       ["set", "fillStyle", "#FBBF24"],
       ["set", "font", "9px 'JetBrains Mono', monospace"],
       ["fillText", "▲ 20.6°C", 0, 82],
-      ["random", 0.8],
       ["restore"]
     ]
   },
@@ -1037,7 +1011,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0, 0, 0],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1059,10 +1032,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "0.0°C", 0, 32],
-      ["random", 0],
-      ["random", 0],
-      ["random", 0],
-      ["spawnBreath", 32, -48],
       ["restore"]
     ]
   },
@@ -1091,7 +1060,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.019999, 0.25, 0.75],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1113,10 +1081,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "9.0°C", 0, 64],
-      ["random", 0.019999],
-      ["random", 0.25],
-      ["random", 0.75],
-      ["spawnBreath", -64, 64],
       ["restore"]
     ]
   },
@@ -1145,7 +1109,6 @@
       ]
     ],
     "times": [],
-    "randoms": [0.02],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1167,7 +1130,6 @@
       ["set", "textAlign", "center"],
       ["set", "textBaseline", "middle"],
       ["fillText", "9.0°C", 0, 64],
-      ["random", 0.02],
       ["restore"]
     ]
   },
@@ -1196,7 +1158,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1253,7 +1214,6 @@
       ]
     ],
     "times": [123],
-    "randoms": [],
     "tokens": {
       "fontMono": "Climate Mono"
     },
@@ -1321,7 +1281,6 @@
       ]
     ],
     "times": [456],
-    "randoms": [],
     "tokens": {
       "fontMono": ""
     },
@@ -1436,7 +1395,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1525,7 +1483,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1614,7 +1571,6 @@
       ]
     ],
     "times": [0],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1690,7 +1646,6 @@
       ]
     ],
     "times": [120, 390],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1776,7 +1731,6 @@
       ]
     ],
     "times": [0],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1851,7 +1805,6 @@
       ]
     ],
     "times": [799, 800],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -1948,7 +1901,6 @@
       ]
     ],
     "times": [200, 900],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -2077,7 +2029,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -2146,7 +2097,6 @@
       ]
     ],
     "times": [100, 200, 300],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -2227,7 +2177,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -2277,7 +2226,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": -4,
@@ -2327,7 +2275,6 @@
       ]
     ],
     "times": [],
-    "randoms": [],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -2433,7 +2380,6 @@
       ]
     ],
     "times": [0, 101, 202, 303, 404, 505],
-    "randoms": [0.01, 0.4, 0.6],
     "tokens": {},
     "view": {
       "x0": 0,
@@ -2458,10 +2404,6 @@
       ["set", "fillStyle", "#FBBF24"],
       ["set", "font", "9px 'JetBrains Mono', monospace"],
       ["fillText", "▲ 22.0°C", 0, 82],
-      ["random", 0.01],
-      ["random", 0.4],
-      ["random", 0.6],
-      ["spawnBreath", -25.599999999999994, 64],
       ["set", "fillStyle", "rgb(220, 213, 0)"],
       ["set", "globalAlpha", 0.3],
       ["beginPath"],

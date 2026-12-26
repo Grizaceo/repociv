@@ -2,6 +2,7 @@
 import type { GameState } from '../game.ts';
 import type { SubagentRun } from '../types.ts';
 import { bridgeHeaders, bridgeUrl } from '../bridgeEnv.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 function sessionStatusLabel(status: SubagentRun['status']): string {
   if (status === 'proposed') return 'pending';
@@ -15,10 +16,6 @@ let _state: GameState | null = null;
 
 export function bindSubagentSessionPanel(state: GameState): void {
   _state = state;
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function guessTranscriptHint(harness: string): string {

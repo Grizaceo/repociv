@@ -4,6 +4,7 @@
 import { bridgeHeaders, bridgeUrl } from '../bridgeEnv.ts';
 import { ensurePanel, hidePanel, showPanel, bindPanelAction } from './panelShell.ts';
 import { trackPanelOpen } from './analytics.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const POLL_MS = 8000;
 
@@ -31,7 +32,7 @@ interface KanbanTask {
   consecutive_failures: number;
 }
 
-interface KanbanBoard {
+export interface KanbanBoard {
   slug: string;
   name: string;
   active: boolean;
@@ -39,7 +40,7 @@ interface KanbanBoard {
   columns: Record<string, KanbanTask[]>;
 }
 
-interface KanbanBoardMeta {
+export interface KanbanBoardMeta {
   slug: string;
   name: string;
   counts: Record<string, number>;
@@ -125,19 +126,17 @@ function _stopPolling(): void {
 }
 
 // ─── Render ──────────────────────────────────────────────────────────────────
-function _render(): void {
-  const panel = _getOrCreate();
-  const body = panel.querySelector<HTMLElement>('.kb-body');
-  if (!body) return;
-
-  const board = _board;
+/** The panel body as a string: pure, so tests read it without a DOM. */
+export function kanbanHtml(
+  board: KanbanBoard | null,
+  boards: KanbanBoardMeta[],
+  error: string,
+): string {
   if (!board) {
-    body.innerHTML = `<div class="kb-empty">${_error ? `No se pudo cargar Kanban: ${escapeHtml(_error)}` : 'Cargando kanban…'}</div>`;
-    return;
+    return `<div class="kb-empty">${error ? `No se pudo cargar Kanban: ${escapeHtml(error)}` : 'Cargando kanban…'}</div>`;
   }
   if (!board.available) {
-    body.innerHTML = `<div class="kb-empty">Kanban no disponible — Hermes no tiene boards en ~/.hermes/kanban</div>`;
-    return;
+    return `<div class="kb-empty">Kanban no disponible — Hermes no tiene boards en ~/.hermes/kanban</div>`;
   }
 
   const columns = Object.entries(board.columns)
@@ -174,23 +173,31 @@ function _render(): void {
     })
     .join('');
 
-  const boardSelect = _boards
+  const boardSelect = boards
     .map(
       (b) =>
         `<option value="${escapeHtml(b.slug)}" ${b.slug === board.slug ? 'selected' : ''}>${escapeHtml(b.name)} (${_countTotal(b.counts)})</option>`,
     )
     .join('');
 
-  body.innerHTML = `
+  return `
     <div class="kb-toolbar">
       <select class="kb-board-select" aria-label="Seleccionar board">
         ${boardSelect}
       </select>
       <span class="kb-board-name">${escapeHtml(board.name)}${board.active ? ' · activo' : ''}</span>
-      ${_error ? `<span class="kb-error">⚠ ${escapeHtml(_error)}</span>` : ''}
+      ${error ? `<span class="kb-error">⚠ ${escapeHtml(error)}</span>` : ''}
     </div>
     <div class="kb-columns">${columns || '<div class="kb-empty">Sin tareas en este board</div>'}</div>
   `;
+}
+
+function _render(): void {
+  const panel = _getOrCreate();
+  const body = panel.querySelector<HTMLElement>('.kb-body');
+  if (!body) return;
+
+  body.innerHTML = kanbanHtml(_board, _boards, _error);
 
   const select = body.querySelector<HTMLSelectElement>('.kb-board-select');
   select?.addEventListener('change', () => {
@@ -281,12 +288,4 @@ function _getOrCreate(): HTMLElement {
     }
   });
   return _panel;
-}
-
-function escapeHtml(s: unknown): string {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

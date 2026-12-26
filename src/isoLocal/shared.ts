@@ -58,8 +58,6 @@ export interface IsoRenderState {
   doorOpenStates: Map<string, number>;
   fpsValue: number;
   onUnitRendered: ((unit: LocalUnit, screenX: number, screenY: number) => void) | null;
-  spawnZzz: (x: number, y: number) => void;
-  spawnBreath: (x: number, y: number) => void;
   darkenHex: (hex: string, pct: number) => string;
 }
 
@@ -69,8 +67,6 @@ export interface IsoTileRenderState {
   tokens: Record<string, string>;
   extColor: Record<string, string>;
   doorOpenStates: Map<string, number>;
-  spawnZzz: (x: number, y: number) => void;
-  spawnBreath: (x: number, y: number) => void;
   darkenHex: (hex: string, pct: number) => string;
   cam?: { x: number; y: number; zoom: number; cx: number; cy: number };
   hoveredUnit?: LocalUnit | null;
