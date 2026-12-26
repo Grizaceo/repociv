@@ -1,115 +1,122 @@
-"""Compatibility shim for bridge.py and tests after Phase 4 route split."""
+"""Every route handler in one place: re-exports routes/* for the route tables."""
+# ruff: noqa: F401
 from __future__ import annotations
 
 import json as _json_lib
 from typing import Any
 
-from server import city_graph_adapter as _cga  # noqa: E402
-from server import graph_relations as _gr  # noqa: E402
+from server import city_graph_adapter as _cga
+from server import graph_relations as _gr
 
-from server.routes.core import _error  # noqa: F401
-from server.routes.core import _auth_headers  # noqa: F401
-from server.routes.core import _probe_url  # noqa: F401
-from server.routes.core import _extract_model_ids  # noqa: F401
-from server.routes.core import get_health  # noqa: F401
-from server.routes.core import get_ready  # noqa: F401
-from server.routes.core import get_external_agents  # noqa: F401
-from server.routes.core import get_external_agent_sessions  # noqa: F401
-from server.routes.core import get_own_sessions  # noqa: F401
-from server.routes.core import post_own_session_close  # noqa: F401
-from server.routes.core import get_external_agent_chat  # noqa: F401
-from server.routes.core import post_external_agent_chat  # noqa: F401
-from server.routes.core import post_claude_live_spawn  # noqa: F401
-from server.routes.core import post_claude_live_stop  # noqa: F401
-from server.routes.core import get_external_agent_resume  # noqa: F401
-from server.routes.core import post_external_agent_reply  # noqa: F401
-from server.routes.core import get_missions  # noqa: F401
-from server.routes.core import get_telemetry_usage  # noqa: F401
-from server.routes.core import post_telemetry_ui  # noqa: F401
-from server.routes.core import post_subagent_cancel  # noqa: F401
-from server.routes.core import get_subagents  # noqa: F401
-from server.routes.core import get_mission_tree  # noqa: F401
-from server.routes.core import get_gpu  # noqa: F401
-from server.routes.core import get_pending  # noqa: F401
-from server.routes.core import get_context  # noqa: F401
-from server.routes.core import get_approvals  # noqa: F401
-from server.routes.core import get_agents  # noqa: F401
-from server.routes.core import get_agents_capabilities  # noqa: F401
-from server.routes.core import get_chat_config  # noqa: F401
-from server.routes.core import get_metrics  # noqa: F401
-from server.routes.core import get_directives_stats  # noqa: F401
-from server.routes.core import get_directives_suggest  # noqa: F401
-from server.routes.core import get_harnesses  # noqa: F401
-from server.routes.core import get_harness_by_id  # noqa: F401
-from server.routes.core import get_default_harness  # noqa: F401
-from server.routes.core import post_default_harness  # noqa: F401
-from server.routes.core import get_profiles  # noqa: F401
-from server.routes.core import post_profiles  # noqa: F401
-from server.routes.core import post_profiles_delete  # noqa: F401
-from server.routes.core import get_profile_identity  # noqa: F401
-from server.routes.core import post_profile_identity  # noqa: F401
-from server.routes.core import get_profile_harness_options  # noqa: F401
-from server.routes.core import get_harness_profiles  # noqa: F401
-from server.routes.core import get_roster  # noqa: F401
-from server.routes.core import get_roster_asset  # noqa: F401
-from server.routes.core import get_providers_live  # noqa: F401
-from server.routes.core import get_log  # noqa: F401
-from server.routes.core import get_ws_info  # noqa: F401
-from server.routes.core import post_directives_record  # noqa: F401
-from server.routes.core import post_commands  # noqa: F401
-from server.routes.core import post_pending_add  # noqa: F401
-from server.routes.core import post_pending_resolve  # noqa: F401
-from server.routes.core import post_pending_edit  # noqa: F401
-from server.routes.core import post_pending_delete  # noqa: F401
-from server.routes.core import post_pending_state  # noqa: F401
-from server.routes.core import _validate_unit_id  # noqa: F401
-from server.routes.core import post_session_reset  # noqa: F401
-from server.routes.core import post_model_override  # noqa: F401
-from server.routes.core import get_hermes_status_route  # noqa: F401
-from server.routes.core import get_kanban  # noqa: F401
-from server.routes.core import get_kanban_boards  # noqa: F401
-from server.routes.tasks import get_tasks  # noqa: F401
-from server.routes.tasks import get_task_by_key  # noqa: F401
-from server.routes.graph import _resolve_cdaily_db  # noqa: F401
-from server.routes.graph import _infer_category  # noqa: F401
-from server.routes.graph import get_latest_news  # noqa: F401
-from server.routes.graph import post_news_read  # noqa: F401
-from server.routes.graph import post_news_scan  # noqa: F401
-from server.routes.graph import get_news_sources  # noqa: F401
-from server.routes.graph import post_news_source_add  # noqa: F401
-from server.routes.graph import post_news_source_remove  # noqa: F401
-from server.routes.graph import get_wonders  # noqa: F401
-from server.routes.graph import get_wonder_by_id  # noqa: F401
-from server.routes.graph import get_wonder_health  # noqa: F401
-from server.routes.foreign import get_repo_profile  # noqa: F401
-from server.routes.foreign import get_repo_profile_cache  # noqa: F401
-from server.routes.foreign import post_foreign_score  # noqa: F401
-from server.routes.foreign import post_foreign_report  # noqa: F401
-from server.routes.foreign import get_reports  # noqa: F401
-from server.routes.foreign import get_report_by_id  # noqa: F401
-from server.routes.foreign import delete_report_by_id  # noqa: F401
-from server.routes.foreign import get_repo_file_tree  # noqa: F401
-from server.routes.wonder_ops import post_wonder_launch  # noqa: F401
-from server.routes.wonder_ops import post_wonder_stop  # noqa: F401
-from server.routes.wonder_ops import get_wonder_launch_status  # noqa: F401
-from server.routes.wonder_ops import get_wonder_launchable  # noqa: F401
-from server.routes.wonder_ops import post_wonder_connect  # noqa: F401
-from server.routes.wonder_ops import post_wonder_disconnect  # noqa: F401
-from server.routes.onboarding import get_map_roots  # noqa: F401
-from server.routes.onboarding import get_map_root  # noqa: F401
-from server.routes.onboarding import get_repo_selections  # noqa: F401
-from server.routes.onboarding import get_scanned_repos  # noqa: F401
-from server.routes.onboarding import get_selected_repos  # noqa: F401
-from server.routes.onboarding import get_all_roots_repos  # noqa: F401
-from server.routes.onboarding import post_add_map_root  # noqa: F401
-from server.routes.onboarding import post_activate_map_root  # noqa: F401
-from server.routes.onboarding import post_remove_map_root  # noqa: F401
-from server.routes.onboarding import post_pick_map_root  # noqa: F401
-from server.routes.onboarding import post_persist_selection  # noqa: F401
-from server.routes.onboarding import post_add_selected_repo  # noqa: F401
-from server.routes.onboarding import post_remove_selected_repo  # noqa: F401
-from server.routes.roundtablet import get_roundtablet_bots  # noqa: F401
-from server.routes.roundtablet import post_roundtablet_round  # noqa: F401
+from server.routes.core import (
+    get_agents,
+    get_agents_capabilities,
+    get_approvals,
+    get_chat_config,
+    get_context,
+    get_default_harness,
+    get_directives_stats,
+    get_directives_suggest,
+    get_external_agent_chat,
+    get_external_agent_resume,
+    get_external_agent_sessions,
+    get_external_agents,
+    get_gpu,
+    get_harness_by_id,
+    get_harness_profiles,
+    get_harnesses,
+    get_health,
+    get_hermes_status_route,
+    get_kanban,
+    get_kanban_boards,
+    get_log,
+    get_metrics,
+    get_mission_tree,
+    get_missions,
+    get_own_sessions,
+    get_pending,
+    get_profile_harness_options,
+    get_profile_identity,
+    get_profiles,
+    get_providers_live,
+    get_ready,
+    get_roster,
+    get_roster_asset,
+    get_subagents,
+    get_telemetry_usage,
+    get_ws_info,
+    post_claude_live_spawn,
+    post_claude_live_stop,
+    post_commands,
+    post_default_harness,
+    post_directives_record,
+    post_external_agent_chat,
+    post_external_agent_reply,
+    post_model_override,
+    post_own_session_close,
+    post_pending_add,
+    post_pending_delete,
+    post_pending_edit,
+    post_pending_resolve,
+    post_pending_state,
+    post_profile_identity,
+    post_profiles,
+    post_profiles_delete,
+    post_session_reset,
+    post_subagent_cancel,
+    post_telemetry_ui,
+)
+from server.routes.tasks import (
+    get_task_by_key,
+    get_tasks,
+)
+from server.routes.graph import (
+    get_latest_news,
+    get_news_sources,
+    get_wonder_by_id,
+    get_wonder_health,
+    get_wonders,
+    post_news_read,
+    post_news_scan,
+    post_news_source_add,
+    post_news_source_remove,
+)
+from server.routes.foreign import (
+    get_repo_file_tree,
+    get_repo_profile,
+    get_repo_profile_cache,
+    get_report_by_id,
+    get_reports,
+    post_foreign_report,
+    post_foreign_score,
+)
+from server.routes.wonder_ops import (
+    get_wonder_launch_status,
+    get_wonder_launchable,
+    post_wonder_connect,
+    post_wonder_disconnect,
+    post_wonder_launch,
+    post_wonder_stop,
+)
+from server.routes.onboarding import (
+    get_all_roots_repos,
+    get_map_root,
+    get_map_roots,
+    get_repo_selections,
+    get_scanned_repos,
+    get_selected_repos,
+    post_activate_map_root,
+    post_add_map_root,
+    post_add_selected_repo,
+    post_persist_selection,
+    post_pick_map_root,
+    post_remove_map_root,
+    post_remove_selected_repo,
+)
+from server.routes.roundtablet import (
+    get_roundtablet_bots,
+    post_roundtablet_round,
+)
 
 RouteContext = dict[str, Any]
 

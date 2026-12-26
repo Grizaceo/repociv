@@ -15,6 +15,7 @@ import {
   type LocalMission,
   type AgentTask,
   type SubagentRun,
+  type RestArea,
 } from './types.ts';
 import type { Axial } from './hex.ts';
 import { aStarPath, invalidatePathCache } from './pathfinding.ts';
@@ -325,7 +326,7 @@ export class GameState {
     };
   }
 
-  addRestArea(restArea: import('./types').RestArea) {
+  addRestArea(restArea: RestArea) {
     const existing = this.world.restAreas.find((r) => r.id === restArea.id);
     if (!existing) {
       this.world.restAreas.push(restArea);

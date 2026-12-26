@@ -578,7 +578,7 @@ def _run_hermes_streaming(
     model: str = "",
     provider: str = "",
 ) -> tuple[bool, str]:
-    HERMES_URL = _ar.os.environ.get("HERMES_URL", "http://localhost:8742/v1/chat/completions")
+    HERMES_URL = _ar.os.environ.get("HERMES_URL", "http://localhost:8642/v1/chat/completions")
     HERMES_KEY = _ar.os.environ.get("HERMES_KEY", "")
     # Priority: explicit payload → per-unit /model/override → env default.
     # Hermes gateway ignores bare `model` unless `provider` is also set (or
