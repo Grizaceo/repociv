@@ -384,7 +384,6 @@ export function rebuildCityClusters(
       const surfaceY = tile ? terrainSurfaceY(tile) : base.y;
       const h = hashCoord(city.coord.q, city.coord.r);
       const count = propsReady ? 0 : buildingCountForCity(city.population);
-      const lvl = cityLevel(city);
 
       // Building footprints — concentric rings inside the wall (inner radius
       // 0.34·HEX). Centre tower + inner ring + outer ring = 11 dwellings, all
@@ -462,14 +461,9 @@ export function rebuildCityClusters(
         // Tower roof cone sits on top of the tower (half-height offset).
         const roofM = new Matrix4().makeTranslation(
           tx,
-          surfaceY +
-            PROP_SURFACE_CLEARANCE +
-            HEX_SIZE * 0.14 +
-            HEX_SIZE * 0.14 * towerYScale +
-            HEX_SIZE * 0.05,
+          surfaceY + PROP_SURFACE_CLEARANCE + HEX_SIZE * 0.14 + HEX_SIZE * 0.14 + HEX_SIZE * 0.05,
           tz,
         );
-        roofM.scale(new Vector3(1, towerYScale, 1));
         towerRoofMesh.setMatrixAt(towerRoofIdx++, roofM);
       }
     }
