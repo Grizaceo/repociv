@@ -420,7 +420,7 @@ def test_bridge_host_blank_is_not_an_override():
 
 # ─── Approval idempotency ─────────────────────────────────────────────────────
 
-def test_approval_concurrent_requests_only_one_succeeds():
+def test_approval_concurrent_requests_only_one_succeeds(monkeypatch):
     """Three simultaneous /approvals/<id>/approve requests — exactly one succeeds."""
     CMD_ID = "test-approval-idempotency-001"
     bridge._add_approval({
@@ -429,6 +429,8 @@ def test_approval_concurrent_requests_only_one_succeeds():
         "created_by": "user", "risk": "low",
     })
 
+    enqueued = []
+    monkeypatch.setattr(bridge._sched, "enqueue", enqueued.append)
     server, base = _start_test_server()
     results: list[dict] = []
     lock = threading.Lock()
@@ -461,10 +463,16 @@ def test_approval_concurrent_requests_only_one_succeeds():
             t.join(timeout=20)
 
         ok_count = sum(1 for r in results if r.get("ok") is True)
-        not_found_count = sum(1 for r in results if r.get("error") == "approval not found")
+        # A loser that arrives while the winner is still handing the command over
+        # gets "already consumed" instead of "not found" (DURABLE_APPROVAL_DELIVERY.md).
+        lost = [r for r in results if r.get("error") in {
+            "approval not found",
+            "approval already consumed; durable intent left for recovery",
+        }]
 
         assert ok_count == 1, f"Expected exactly 1 success, got {ok_count}: {results}"
-        assert not_found_count == 2, f"Expected 2 'not found', got {not_found_count}: {results}"
+        assert len(lost) == 2, f"Expected 2 refusals, got {len(lost)}: {results}"
+        assert [c.id for c in enqueued] == [CMD_ID], "the command must be queued once"
     finally:
         server.shutdown()
         server.server_close()
