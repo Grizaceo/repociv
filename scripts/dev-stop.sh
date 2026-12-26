@@ -9,12 +9,10 @@
 #   systemctl --user restart repociv
 set -euo pipefail
 
-if [[ -f .env ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
-fi
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/lib-stack.sh
+source "$REPO_ROOT/scripts/lib-stack.sh"
+load_dotenv
 
 CONFIG_DIR="${REPOCIV_CONFIG_DIR:-$HOME/.repociv}"
 CONFIG_DIR="${CONFIG_DIR/#\~/$HOME}"
@@ -41,10 +39,9 @@ _kill() {
 
 if [[ ! -f "$LOCKFILE" ]]; then
   echo "⚠ No se encontró lockfile en $LOCKFILE — nada que detener."
-  # Still try to kill anything on the ports
-  for PORT in "${BRIDGE_PORT:-5274}" "${BRIDGE_WS_PORT:-5275}" "${REPOCIV_PORT:-5273}"; do
-    PID=$(lsof -ti tcp:"$PORT" 2>/dev/null || true)
-    [[ -n "$PID" ]] && kill "$PID" 2>/dev/null && echo "  ⏹ Puerto $PORT liberado (PID $PID)"
+  # A RepoCiv of this checkout may still hold the ports
+  for PORT in "${BRIDGE_PORT:-5274}" "$BRIDGE_WS_PORT" "$REPOCIV_PORT"; do
+    free_port "$PORT" || true
   done
   exit 0
 fi

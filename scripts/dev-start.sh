@@ -14,13 +14,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-# ─── Load .env ────────────────────────────────────────────────────────────────
-if [[ -f .env ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
-fi
+# shellcheck source=scripts/lib-stack.sh
+source "$REPO_ROOT/scripts/lib-stack.sh"
+load_dotenv
 
 BRIDGE_PORT="${BRIDGE_PORT:-5274}"
 BRIDGE_WS_PORT="${BRIDGE_WS_PORT:-5275}"
@@ -47,9 +43,7 @@ if [[ "${1:-}" == "--tmux" ]]; then
     exec tmux attach -t "$SESSION"
   fi
   echo "⚡ Creando sesión tmux '$SESSION'…"
-  tmux new-session -d -s "$SESSION" -n bridge "bash $REPO_ROOT/scripts/dev-start.sh; exec bash"
-  tmux new-window   -t "$SESSION" -n vite    "bash -c 'sleep 3 && npm run dev --prefix $REPO_ROOT'; exec bash"
-  tmux select-window -t "$SESSION:bridge"
+  tmux new-session -d -s "$SESSION" -n repociv "bash '$REPO_ROOT/scripts/dev-start.sh'; exec bash"
   exec tmux attach -t "$SESSION"
 fi
 
@@ -74,23 +68,26 @@ if [[ -f "$LOCKFILE" ]]; then
   echo "  → Lockfile limpiado."
 fi
 
-# ─── Kill anything still on the ports ─────────────────────────────────────────
+# ─── Leftovers of a previous run on the ports ─────────────────────────────────
 for PORT in "$BRIDGE_PORT" "$BRIDGE_WS_PORT" "$REPOCIV_PORT"; do
-  PID=$(lsof -ti tcp:"$PORT" 2>/dev/null || true)
-  if [[ -n "$PID" ]]; then
-    echo "  → Puerto $PORT ocupado por PID $PID — terminando…"
-    kill "$PID" 2>/dev/null || true
-    sleep 1
-  fi
+  free_port "$PORT" || exit 1
 done
 
-# ─── Python venv ─────────────────────────────────────────────────────────────
+# ─── Dependencies (first run only) ───────────────────────────────────────────
+if [[ ! -d "$REPO_ROOT/node_modules" ]]; then
+  echo "▶ Instalando dependencias de la interfaz (npm ci)…"
+  npm ci --no-audit --no-fund
+fi
 if [[ ! -d "$REPO_ROOT/.venv" ]]; then
   echo "▶ Creando entorno virtual Python (.venv)…"
   python3 -m venv "$REPO_ROOT/.venv"
 fi
 # shellcheck disable=SC1091
 source "$REPO_ROOT/.venv/bin/activate"
+if ! python3 -c 'import duckdb, pydantic, websockets, yaml' 2>/dev/null; then
+  echo "▶ Instalando dependencias del servidor (requirements.lock)…"
+  python3 -m pip install -q -r "$REPO_ROOT/requirements.lock"
+fi
 
 # ─── Start bridge ─────────────────────────────────────────────────────────────
 echo "▶ Iniciando bridge (puerto $BRIDGE_PORT)…"
@@ -144,6 +141,7 @@ _cleanup() {
   kill "$BRIDGE_PID" 2>/dev/null || true
   kill "$VITE_PID"   2>/dev/null || true
   [[ -n "${MCP_PID:-}" ]] && kill "$MCP_PID" 2>/dev/null || true
+  wait 2>/dev/null || true
   rm -f "$LOCKFILE"
   echo "✔ Limpieza completa."
 }
