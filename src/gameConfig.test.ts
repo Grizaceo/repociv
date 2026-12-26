@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeThresholds, type GameConfig } from './gameConfig.ts';
+import { contextBarColor, normalizeThresholds, saveConfig, type GameConfig } from './gameConfig.ts';
 
 function config(warnThreshold: number, criticalThreshold: number): GameConfig {
   return {
-    fatigue: { warnThreshold, criticalThreshold, autoWarnBelow: 0.2 },
+    fatigue: { warnThreshold, criticalThreshold },
     animations: { skipAll: false },
     models: { allowed: [] },
     trust: { autoApproveChat: true },
@@ -32,7 +32,6 @@ describe('normalizeThresholds', () => {
 
   it('preserves the rest of the config while swapping', () => {
     const out = normalizeThresholds(config(0.2, 0.8));
-    expect(out.fatigue.autoWarnBelow).toBe(0.2);
     expect(out.trust.autoApproveChat).toBe(true);
   });
 
@@ -46,5 +45,16 @@ describe('normalizeThresholds', () => {
       const out = normalizeThresholds(config(w, c));
       expect(out.fatigue.criticalThreshold).toBeLessThanOrEqual(out.fatigue.warnThreshold);
     }
+  });
+});
+
+describe('contextBarColor', () => {
+  it('follows the thresholds set in the Settings panel', () => {
+    saveConfig(config(0.6, 0.15));
+    const [ok, warn, critical] = [0.6, 0.59, 0.14].map(contextBarColor);
+    expect(new Set([ok, warn, critical]).size).toBe(3);
+
+    saveConfig(config(0.9, 0.5));
+    expect([0.89, 0.49].map(contextBarColor)).toEqual([warn, critical]);
   });
 });

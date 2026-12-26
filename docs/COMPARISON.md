@@ -34,7 +34,7 @@
 
 | Feature | AgentCraft | RepoCiv | Notes |
 |---------|------------|---------|-------|
-| Map renderer | Three.js 3D | Canvas 2D (default) + official WebGL/Three.js (`?renderer=webgl` or `3`) | Both RepoCiv renderers are official and hot-swappable; 3D loads lazily so the 2D bundle stays lean. AgentCraft is visually richer out of the box. |
+| Map renderer | Three.js 3D | WebGL/Three.js (default) + official Canvas 2D (`?renderer=flat` or `2`) | Both RepoCiv renderers are official and hot-swappable; 3D loads lazily so the 2D bundle stays lean. AgentCraft is visually richer out of the box. |
 | Hex/tile grid | 3D hex map | 2D and 3D hex maps | Both use hex grids. RepoCiv keeps the 2D map readable at low zoom and the 3D pass optional. |
 | City visualization | Buildings on 3D terrain | City sprites (2D) / modular 3D settlements (WebGL) | AgentCraft wins on visual impact; RepoCiv now has a custom 3D identity family (Meshy GLBs) instead of generic primitives. |
 | Agent units | 3D hero models with skins | 2D unit tokens / 3D role figurines (WebGL) | RepoCiv prioritizes readability in 2D and shows role-specific figurines in 3D. |
@@ -121,9 +121,8 @@
    be running. If you want agents to appear on a map with zero configuration,
    AgentCraft is the choice.
 
-3. **3D renderer.** Three.js 3D is more visually impressive than RepoCiv's
-   default Canvas 2D view. RepoCiv ships an optional WebGL pass (`3`), but
-   AgentCraft's 3D is still more polished out of the box.
+3. **3D renderer.** Both use Three.js, and AgentCraft's 3D is still more polished out
+   of the box.
 
 4. **Community features.** Achievements, skins, skill scrolls, and multiplayer
    are real features that make AgentCraft feel alive. RepoCiv deliberately

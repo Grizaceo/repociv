@@ -10,10 +10,7 @@ import json
 import os
 import re
 import threading
-try:
-    from .state_paths import repociv_home
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from state_paths import repociv_home  # type: ignore[no-redef]
+from .state_paths import repociv_home
 
 # ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -33,16 +30,6 @@ _RUNTIME_FLAGS = dict(_DEFAULT_FLAGS)
 
 _SUGGESTED_ACTIONS = ["linkear", "ignorar", "abrir ambos", "crear nota"]
 
-_RELATION_TYPES = [
-    "shared_dependency",
-    "shared_entity",
-    "temporal_coactivity",
-    "conceptual_overlap",
-    "imports_or_links",
-    "same_lab_family",
-    "security_relevance",
-    "unknown_but_interesting",
-]
 
 # File patterns for import extraction
 _IMPORT_PATTERNS: dict[str, re.Pattern] = {
@@ -91,10 +78,6 @@ _MANIFEST_PARSERS: dict[str, tuple[re.Pattern[str], int, str]] = {
 }
 
 
-_lock = threading.Lock()
-
-
-
 # Lock (shared between index and scoring)
 _lock = threading.Lock()
 
@@ -121,4 +104,3 @@ def _save_flags(flags: dict[str, bool]) -> None:
     }
     _INDEX_DIR.mkdir(parents=True, exist_ok=True)
     _FLAGS_FILE.write_text(json.dumps(_RUNTIME_FLAGS, indent=2, ensure_ascii=False), encoding="utf-8")
-

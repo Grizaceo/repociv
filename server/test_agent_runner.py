@@ -495,24 +495,6 @@ def test_repos_root_prefers_state_file(monkeypatch, tmp_path):
     assert agent_runner._repos_root() == str(active)
 
 
-def test_resolve_city_path_decodes_repo_id(monkeypatch, tmp_path):
-    repo = tmp_path / "repo-a"
-    repo.mkdir()
-    state_file = tmp_path / "state.json"
-    state_file.write_text(
-        json.dumps({
-            "version": 1,
-            "activeRoot": str(tmp_path),
-            "roots": {str(tmp_path): {"selectedRepoPaths": [str(repo)]}},
-        }),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("REPOCIV_STATE_FILE", str(state_file))
-
-    repo_id = "repo:" + __import__("base64").urlsafe_b64encode(str(repo).encode("utf-8")).decode("ascii").rstrip("=")
-    assert agent_runner._resolve_city_path(repo_id) == str(repo)
-
-
 def test_get_agent_config_merges_registry_and_identity(monkeypatch):
     profile = {
         "name": "reviewer",
@@ -561,4 +543,3 @@ def test_run_codex_streaming_passes_profile_flag(monkeypatch):
     )
     assert "--profile" in captured["cmd"]
     assert "my-profile" in captured["cmd"]
-

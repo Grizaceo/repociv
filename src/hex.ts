@@ -69,35 +69,6 @@ export function axialNeighbours(a: Axial): Axial[] {
   return AXIAL_DIRECTIONS.map((d) => axialAdd(a, d));
 }
 
-// ─── Range / Ring ───────────────────────────────────────────────────────────
-export function axialRing(center: Axial, radius: number): Axial[] {
-  if (radius === 0) return [center];
-  const results: Axial[] = [];
-  // Start at hex `radius` steps in direction 4 (SW)
-  let hex = axialAdd(center, axialScale(AXIAL_DIRECTIONS[4]!, radius));
-  for (let i = 0; i < 6; i++) {
-    for (let j = 0; j < radius; j++) {
-      results.push(hex);
-      hex = axialNeighbour(hex, i);
-    }
-  }
-  return results;
-}
-
-// ─── Line drawing (linear interpolation in cube space) ───────────────────────
-export function axialLine(a: Axial, b: Axial): Axial[] {
-  const N = axialDistance(a, b);
-  if (N === 0) return [a];
-  const results: Axial[] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const q = Math.round(a.q + (b.q - a.q) * t);
-    const r = Math.round(a.r + (b.r - a.r) * t);
-    results.push({ q, r });
-  }
-  return results;
-}
-
 // ─── Pixel ↔ Axial (flat-topped hex, size = circumradius) ───────────────────
 const SQRT3 = Math.sqrt(3);
 

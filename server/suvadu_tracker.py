@@ -3,8 +3,9 @@
 Layout: this module keeps the tracker and its module-level API. Parsing of
 ``suv`` output lives in suvadu_parse, repo/city mapping in suvadu_places, the
 sources in suvadu_source and on-demand chat/resume/reply in
-suvadu_session_actions. Every moved name is re-exported from here; a test that
-patches a moved function must patch it in its new module.
+suvadu_session_actions. The session readers (hermes, claude_live, codex, mcode,
+devin, opencode) import only suvadu_parse, never this module. A test that patches
+a moved function must patch it in its own module.
 
 Two sources feed one tracker (``AgentSource``):
 
@@ -66,39 +67,18 @@ from server.suvadu_parse import (  # noqa: E402,F401  (re-exported; moved out of
     RepoPathsFn,
     RunFn,
     CAPITAL_ID,
-    _REPOCIV_ROOT,
-    _SESSIONS_LIMIT,
-    _HISTORY_LIMIT,
-    _EVENT_PAGE,
-    _MAX_EVENT_PAGES,
-    _IMPORT_MIN_INTERVAL_S,
-    _CHAT_ROLES,
-    _NATIVE_RE,
     _WORK_RECENT,
-    _WORK_MIN_HITS,
-    _UNIT_TYPES,
-    _DEFAULT_UNIT_TYPE,
     SourceError,
     SuvaduError,
-    _env_float,
     TrackerConfig,
     run_suv,
     Observation,
-    _as_int,
-    _str,
     parse_sessions,
-    _Beat,
     parse_history,
-    _native_of,
-    merge,
 )
-
-
 from server.suvadu_places import (  # noqa: E402,F401  (re-exported; moved out of this module)
     encode_repo_id,
     _canonical,
-    _enclosing_git_repo,
-    _Candidate,
     city_candidates,
     _selected_city,
     city_for,
@@ -114,7 +94,6 @@ from server.suvadu_places import (  # noqa: E402,F401  (re-exported; moved out o
     transcript_path,
 )
 from server.suvadu_source import (  # noqa: E402,F401  (re-exported; moved out of this module)
-    _chat_message,
     AgentSource,
     SuvaduSource,
 )

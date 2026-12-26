@@ -102,7 +102,7 @@ git status --short --branch
 
 # Lote 2 — Alinear documentación con estado real
 
-## 4. `docs/implementation_plan.md`
+## 4. `docs/archive/implementation_plan.md`
 
 ### Problema
 El documento sobredescribe madurez/cierre respecto del código real.
@@ -535,7 +535,7 @@ Base de evidencia para poda post-dogfooding de:
 5. `npm run test:e2e`
 
 ## Ola 2 — Honestidad documental
-6. `docs/implementation_plan.md`
+6. `docs/archive/implementation_plan.md`
 7. `execplan/repociv-harness-control-plane.md`
 8. `docs/DOGFOODING_NOTES.md`
 9. `docs/README.md`

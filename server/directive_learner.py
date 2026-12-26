@@ -10,14 +10,8 @@ No ML. Pure frequency counting + success-rate scoring.
 """
 from __future__ import annotations
 
-import json
 import math
-from pathlib import Path
 from typing import Any
-try:
-    from .atomic_io import atomic_write_json
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from atomic_io import atomic_write_json  # type: ignore[no-redef]
 
 
 # ─── Correlate gesture + outcome records ─────────────────────────────────────
@@ -165,13 +159,6 @@ def suggest(
 
 # ─── Templates ───────────────────────────────────────────────────────────────
 
-_TEMPLATES_PATH: Path | None = None
-
-
-def set_templates_path(path: Path) -> None:
-    global _TEMPLATES_PATH
-    _TEMPLATES_PATH = path
-
 
 def top_templates(
     records: list[dict[str, Any]],
@@ -213,25 +200,6 @@ def top_templates(
 
     templates.sort(key=lambda x: (x["count"], x["successRate"]), reverse=True)
     return templates[:n]
-
-
-def save_templates(records: list[dict[str, Any]]) -> int:
-    """Persist learned templates to disk. Returns number saved. Called on shutdown."""
-    if _TEMPLATES_PATH is None:
-        return 0
-    templates = top_templates(records, n=20, min_count=2)
-    atomic_write_json(_TEMPLATES_PATH, templates, ensure_ascii=False, indent=2)
-    return len(templates)
-
-
-def load_templates() -> list[dict[str, Any]]:
-    """Load previously persisted templates. Returns empty list if none exist."""
-    if _TEMPLATES_PATH is None or not _TEMPLATES_PATH.exists():
-        return []
-    try:
-        return json.loads(_TEMPLATES_PATH.read_text())
-    except (json.JSONDecodeError, FileNotFoundError):
-        return []
 
 
 # ─── Recent successes for replay ─────────────────────────────────────────────

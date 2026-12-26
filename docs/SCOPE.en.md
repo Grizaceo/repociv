@@ -106,16 +106,16 @@ Concrete metrics to consider the alpha "successful":
     composer can address. `POST /api/claude-live/stop` ends the process. A
     user's terminal session stays observable and non-addressable; it is never
     resumed through a second process.
-- **Both renderers are official trunk.** Canvas 2D (`flat`) is the default
-  and canonical mode; WebGL/Three.js (`webgl`) is opt-in via
-  `?renderer=webgl` or hotkey `3`. Owner decision (2026-06): the official
+- **Both renderers are official trunk.** WebGL/Three.js (`webgl`) is the
+  default (owner decision, 2026-06-20) and Canvas 2D (`flat`) is one key away
+  (`2`/`3`) or via `?renderer=flat`; without a GPU it starts in 2D. Owner decision (2026-06): the official
   thing is not "2D or 3D" but **switching between both without friction**.
   The switching invariant is covered by a non-GPU test
   (`src/three/renderMode.test.ts`, persistence/migration state machine) and
   the informative e2e `e2e/render-mode-parity.spec.ts` (real boot, needs
   GPU). Three.js loads lazy: it never enters the eager bundle of the 2D
   mode (`vendor-three` chunk).
-- Documenting what real usage teaches in `docs/implementation_plan.md` or
+- Documenting what real usage teaches in `docs/archive/implementation_plan.md` or
   a future `docs/DOGFOODING_NOTES.md`.
 
 ## What is **in scope, but on a parallel branch** (does not touch trunk)

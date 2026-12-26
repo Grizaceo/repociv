@@ -34,10 +34,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
-try:
-    from .state_paths import repociv_home
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from state_paths import repociv_home  # type: ignore[no-redef]
+from .state_paths import repociv_home
 
 # ─── Constants ────────────────────────────────────────────────────────────────
 

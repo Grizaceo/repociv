@@ -6,13 +6,9 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-if [[ -f "$REPO_ROOT/.env" ]]; then
-  # Export every assignment in .env without word-splitting values.
-  set -a
-  # shellcheck source=/dev/null
-  source "$REPO_ROOT/.env"
-  set +a
-fi
+# shellcheck source=scripts/lib-stack.sh
+source "$REPO_ROOT/scripts/lib-stack.sh"
+load_dotenv
 
 BRIDGE_PORT="${BRIDGE_PORT:-5274}"
 TOKEN="${REPOCIV_TOKEN:-}"

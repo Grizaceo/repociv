@@ -30,7 +30,6 @@ from typing import Any
 _SCORE_THRESHOLD = 0.2  # Minimum combined score to invoke LLM
 _HIGH_CONFIDENCE = 0.35  # Above this = medium+ confidence
 
-_IMPACT_LABELS = ["none", "low", "medium", "high", "critical"]
 
 # Default categories → relevant repo keywords map
 _CATEGORY_REPO_MAP: dict[str, list[str]] = {

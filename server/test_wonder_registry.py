@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from wonder_registry import (
+from server.wonder_registry import (
     check_wonder_health,
     delete_custom_manifest,
     get_wonder,

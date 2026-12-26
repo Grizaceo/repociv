@@ -104,9 +104,9 @@ Métricas concretas para considerar el alpha "exitoso":
     direccionables desde el compositor. `POST /api/claude-live/stop` termina el
     proceso. Una sesión de terminal del usuario permanece observable y no
     direccionable; nunca se reanuda con un segundo proceso.
-- **Los DOS renderers son trunk oficial.** El Canvas 2D (`flat`) es el modo
-  por defecto y canónico; el WebGL/Three.js (`webgl`) es opt-in por
-  `?renderer=webgl` o hotkey `3`. Decisión del owner (2026-06): lo oficial no
+- **Los DOS renderers son trunk oficial.** El WebGL/Three.js (`webgl`) es el modo
+  por defecto (decisión del owner, 2026-06-20) y el Canvas 2D (`flat`) queda a
+  una tecla (`2`/`3`) o por `?renderer=flat`; sin GPU arranca en 2D. Decisión del owner (2026-06): lo oficial no
   es "2D o 3D" sino **poder alternar entre ambos sin fricción**. El invariante
   de switching está cubierto por un test no-GPU (`src/three/renderMode.test.ts`,
   máquina de estados de persistencia/migración) y por el e2e informativo
@@ -122,7 +122,7 @@ Métricas concretas para considerar el alpha "exitoso":
 - **Conectar CLIs agénticos desde Configuración** (Claude Code, Codex, Gemini
   CLI, opencode, Cursor, Copilot CLI): escribe la entrada MCP de RepoCiv en la
   configuración de cada CLI, con respaldo. Detalle en `docs/MCP.md`.
-- Documentar lo que se aprende del uso real en `docs/implementation_plan.md`
+- Documentar lo que se aprende del uso real en `docs/archive/implementation_plan.md`
   o en un futuro `docs/DOGFOODING_NOTES.md`.
 
 ## Lo que **sí pero en branch paralela** (no toca trunk)

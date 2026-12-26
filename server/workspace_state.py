@@ -145,32 +145,6 @@ def remove_active_mission(workspace_id: str, mission_id: str) -> dict[str, Any]:
         return current
 
 
-def update_resource_usage(workspace_id: str, messages: int = 0, input_chars: int = 0, output_chars: int = 0) -> dict[str, Any]:
-    """Update resource counters for this workspace."""
-    with _locks.hold(f"workspace:{workspace_id}"):
-        current = get_or_create(workspace_id)
-        res = current.get("resourceUsage", {})
-        res["totalMessages"] = res.get("totalMessages", 0) + messages
-        res["totalInputChars"] = res.get("totalInputChars", 0) + input_chars
-        res["totalOutputChars"] = res.get("totalOutputChars", 0) + output_chars
-        current["resourceUsage"] = res
-        current["updatedAt"] = _now_iso()
-        _atomic_write(_state_path(workspace_id), json.dumps(current, ensure_ascii=False, indent=2))
-        return current
-
-
-def list_workspaces() -> list[str]:
-    """List all workspace IDs that have state stored."""
-    base = _require_base()
-    if not base.exists():
-        return []
-    out = []
-    for d in base.iterdir():
-        if d.is_dir() and (d / "state.json").exists():
-            out.append(d.name.replace("_", "/"))
-    return sorted(out)
-
-
 def get_active_missions(workspace_id: str) -> list[str]:
     """Get list of active mission IDs for a workspace."""
     state = load(workspace_id)

@@ -16,91 +16,31 @@ from math import log
 from pathlib import Path
 from typing import Any
 
-# ── Import shared constants and keep module ref for mutable state ──────────
+import server.graph_relations_base as _gr_base
+from server.graph_relations_base import (
+    _INDEX_DIR,
+    _RELATION_CACHE_DIR,
+    _MAX_RANDOM_WALK_STEPS,
+    _SUGGESTED_ACTIONS,
+)
+from server.graph_index import (
+    _save_repo_signals,
+    _load_all_signals,
+    _save_relation_cache,
+    _load_relation_cache,
+    _check_coactivity,
+)
+from server.graph_signals import (
+    _repo_id_from_path,
+    _jaccard,
+    _load_meta,
+    _save_meta,
+    _get_file_mtimes,
+    _extract_repo_signals,
+    _has_repo_changed,
+    _load_recent_events,
+)
 
-try:
-    from server.graph_relations_base import *  # noqa: F401,F403
-    from server.graph_relations_base import (  # noqa: F401
-        _INDEX_DIR,
-        _REPO_SIGNALS_DIR,
-        _RELATION_CACHE_DIR,
-        _META_FILE,
-        _FLAGS_FILE,
-        _MAX_EVENTS,
-        _MAX_RANDOM_WALK_STEPS,
-        _DEFAULT_FLAGS,
-        _RUNTIME_FLAGS,
-        _SUGGESTED_ACTIONS,
-        _RELATION_TYPES,
-        _IMPORT_PATTERNS,
-        _MARKDOWN_LINK_RE,
-        _MARKDOWN_HEADING_RE,
-        _ENTITY_PATTERNS,
-        _MANIFEST_PARSERS,
-        _lock,
-    )
-    import server.graph_relations_base as _gr_base
-except ImportError:
-    from graph_relations_base import *  # noqa: F401,F403
-    from graph_relations_base import (  # noqa: F401
-        _INDEX_DIR,
-        _REPO_SIGNALS_DIR,
-        _RELATION_CACHE_DIR,
-        _META_FILE,
-        _FLAGS_FILE,
-        _MAX_EVENTS,
-        _MAX_RANDOM_WALK_STEPS,
-        _DEFAULT_FLAGS,
-        _RUNTIME_FLAGS,
-        _SUGGESTED_ACTIONS,
-        _RELATION_TYPES,
-        _IMPORT_PATTERNS,
-        _MARKDOWN_LINK_RE,
-        _MARKDOWN_HEADING_RE,
-        _ENTITY_PATTERNS,
-        _MANIFEST_PARSERS,
-        _lock,
-    )
-    import graph_relations_base as _gr_base
-
-# ── Cross-module imports (functions used from sibling modules) ─────────────
-
-try:
-    from server.graph_signals import (  # noqa: F402
-        _extract_repo_signals,
-        _get_file_mtimes,
-        _has_repo_changed,
-        _jaccard,
-        _load_recent_events,
-        _repo_id_from_path,
-    )
-    from server.graph_index import (  # noqa: F402
-        _check_coactivity,
-        _load_all_signals,
-        _load_meta,
-        _load_relation_cache,
-        _save_meta,
-        _save_relation_cache,
-        _save_repo_signals,
-    )
-except ImportError:
-    from graph_signals import (  # noqa: F402
-        _extract_repo_signals,
-        _get_file_mtimes,
-        _has_repo_changed,
-        _jaccard,
-        _load_recent_events,
-        _repo_id_from_path,
-    )
-    from graph_index import (  # noqa: F402
-        _check_coactivity,
-        _load_all_signals,
-        _load_meta,
-        _load_relation_cache,
-        _save_meta,
-        _save_relation_cache,
-        _save_repo_signals,
-    )
 
 def _score_jaccard(sig_a: dict[str, Any], sig_b: dict[str, Any]) -> dict[str, float]:
     """Compute Jaccard similarities across all signal dimensions."""
@@ -846,31 +786,6 @@ def get_flags() -> dict[str, bool]:
 # ─── Event integration helper ──────────────────────────────────────────────────
 
 
-def attach_events_to_signals(events: list[dict[str, Any]], max_events: int = 50) -> list[dict[str, Any]]:
-    """Tag repo signals with matching events for richer relation evidence.
-
-    Matches events to repos via commandId or actor name patterns.
-    Returns the filtered events list.
-    """
-    all_signals = _load_all_signals()
-    if not all_signals or not events:
-        return []
-
-    matched: list[dict[str, Any]] = []
-    for evt in events[:max_events]:
-        cmd_id = evt.get("commandId", evt.get("command_id", ""))
-        actor = evt.get("actor", "")
-
-        # Try to match commandId to repo name patterns
-        for rid, sig in all_signals.items():
-            repo_name = sig.get("repoName", "").lower()
-            if repo_name and (repo_name in cmd_id.lower() or repo_name in actor.lower()):
-                matched.append(evt)
-                break
-
-    return matched
-
-
 # ─── CLI / standalone test ─────────────────────────────────────────────────────
 
 
@@ -953,4 +868,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

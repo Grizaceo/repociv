@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from server import agent_runner as runner
-from server import suvadu_tracker
+from server import suvadu_places
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def policy(monkeypatch, tmp_path):
     monkeypatch.setattr(runner, "_claude_sessions", SimpleNamespace(
         session_for=session_for, forget_thread=forget,
     ))
-    monkeypatch.setattr(suvadu_tracker, "transcript_path", transcript)
+    monkeypatch.setattr(suvadu_places, "transcript_path", transcript)
     return SimpleNamespace(
         state=state, events=events,
         call=lambda stateful=True: runner._claude_session_args(" Unit ", "CITY", stateful=stateful),
@@ -132,7 +132,7 @@ def test_transcript_function_is_imported_before_slug(policy, monkeypatch):
     def unexpected(*_args):
         pytest.fail("transcript was rebound after the original local import")
 
-    policy.state.on_slug = lambda: monkeypatch.setattr(suvadu_tracker, "transcript_path", unexpected)
+    policy.state.on_slug = lambda: monkeypatch.setattr(suvadu_places, "transcript_path", unexpected)
     policy.state.transcript = "/exists"
     assert policy.call() == ["--resume", "old"]
     assert policy.events[-1] == ("transcript", "claude-code", "old")
@@ -175,7 +175,7 @@ def test_fake_claude_process_uses_real_isolated_session_store(monkeypatch, tmp_p
     monkeypatch.setattr(runner, "_es", SimpleNamespace(
         record_output_chunk=lambda *args: events.append(("record", *args)),
     ))
-    monkeypatch.setattr(suvadu_tracker, "transcript_path", lambda *_args: str(tmp_path / "transcript"))
+    monkeypatch.setattr(suvadu_places, "transcript_path", lambda *_args: str(tmp_path / "transcript"))
     for _ in range(2):
         assert runner._run_claude_code_streaming(
             "UNIT", "mission", "task", {"stateful": stateful}, str(tmp_path), " A / B ", "model",

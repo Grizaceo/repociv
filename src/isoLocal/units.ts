@@ -46,10 +46,6 @@ export function drawIsoUnit(state: IsoRenderState, unit: LocalUnit, gx: number, 
   const ux = base.px;
   const uy = base.py;
 
-  if ((unit.state === 'idle_in_room' || unit.state === 'resting') && Math.random() < 0.02) {
-    state.spawnZzz(ux, uy);
-  }
-
   const isMoving = isUnitMoving(unit);
   const dirAngle = computeUnitDirAngle(unit);
 

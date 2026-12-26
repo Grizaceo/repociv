@@ -31,10 +31,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
-try:
-    from .state_paths import repociv_home
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from state_paths import repociv_home  # type: ignore[no-redef]
+from .state_paths import repociv_home
 
 _CONFIG_DIR_ENV = "REPOCIV_CONFIG_DIR"
 _CONFIG_FILENAME = "config.json"
@@ -257,24 +254,6 @@ def get_profile(name: str) -> dict[str, Any] | None:
     return profiles.get(name)
 
 
-def get_harness_for_name(name: str) -> str | None:
-    """Convenience: return the harness for a given profile name."""
-    profile = get_profile(name)
-    if profile is None:
-        return None
-    return profile.get("harness")
-
-
-def first_profile_name() -> str | None:
-    """Return the first registered profile (by insertion order, then key)."""
-    profiles = _load()
-    if not profiles:
-        return None
-    # Newer Python preserves dict insertion order from JSON load. Sort by
-    # key for determinism across Python versions.
-    return sorted(profiles.keys())[0]
-
-
 def upsert_profile(
     name: str,
     harness: str,
@@ -348,11 +327,6 @@ def reset_to_default() -> dict[str, dict[str, Any]]:
     raw["version"] = 1
     _write_raw(raw)
     return fresh
-
-
-def valid_harnesses() -> frozenset[str]:
-    """The set of harness ids accepted by the registry."""
-    return _VALID_HARNESSES
 
 
 def get_default_harness() -> str | None:

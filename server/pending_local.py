@@ -2,12 +2,8 @@ import json
 import time
 from pathlib import Path
 from typing import Any
-try:
-    from .atomic_io import atomic_write_json
-    from .state_paths import state_path
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from atomic_io import atomic_write_json  # type: ignore[no-redef]
-    from state_paths import state_path  # type: ignore[no-redef]
+from .atomic_io import atomic_write_json
+from .state_paths import state_path
 
 
 def _local_pending_path() -> Path:

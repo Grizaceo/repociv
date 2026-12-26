@@ -27,5 +27,5 @@
 | [`terrain-2026-07-27.md`](terrain-2026-07-27.md) | 2026-07-27 | Terreno y relieve |
 
 Los artefactos fuera de esta carpeta con fecha en el nombre
-(`docs/ROADMAP-E2E-2026-10-14.html`, por ejemplo) siguen la misma regla:
+(`docs/archive/ROADMAP-E2E-2026-10-14.html`, por ejemplo) siguen la misma regla:
 conservan las cifras de su fecha aunque hoy hayan cambiado.

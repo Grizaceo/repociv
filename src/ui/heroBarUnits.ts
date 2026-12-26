@@ -8,22 +8,8 @@
 import type { GameState } from '../game.ts';
 import type { Unit } from '../types.ts';
 
-/** Chips drawn in the bar before the overflow chip takes over. Matches the 1–9
- *  selection hotkeys: every drawn chip has a reachable number. */
-export const HERO_BAR_LIMIT = 9;
-
 /** Every unit the hero bar represents. Ephemeral subagent detachments are drawn
  *  on the map and in the orden de batalla, never as their own hero chip. */
 export function heroBarRoster(state: GameState): Unit[] {
   return state.getAllUnits().filter((u) => !u.ephemeral);
-}
-
-/** The slice actually drawn as chips — index i carries the badge `i + 1`. */
-export function heroBarVisible(state: GameState): Unit[] {
-  return heroBarRoster(state).slice(0, HERO_BAR_LIMIT);
-}
-
-/** How many roster units the overflow chip stands for (0 = no overflow chip). */
-export function heroBarOverflowCount(state: GameState): number {
-  return Math.max(0, heroBarRoster(state).length - HERO_BAR_LIMIT);
 }

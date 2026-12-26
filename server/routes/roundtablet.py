@@ -23,7 +23,7 @@ from server import event_store as _es
 from server.sse_server import send_to_repociv
 from server import profile_identity as _pi  # type: ignore
 
-CITY_ID = "roundtablet"
+
 _HERMES_ROOT = Path.home() / ".hermes"
 
 # Harnesses externos que son bots de RoundTablet (CLI-based, sin perfil de Hermes).

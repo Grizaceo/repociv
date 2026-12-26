@@ -389,22 +389,6 @@ export class BridgeEvents {
     return this._ctx;
   }
 
-  async sendApproval(commandId: string, approved: boolean) {
-    // Prefer WS for approvals
-    if (this.wsConnected) {
-      this._sendViaWs('approval', { id: commandId, approved });
-      return;
-    }
-    const res = await fetch(bridgeUrl(`/approvals/${encodeURIComponent(commandId)}/approve`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...this._authHeaders() },
-      body: JSON.stringify({ approved }),
-    });
-    if (!res.ok) {
-      logEvent(`Error al ${approved ? 'aprobar' : 'rechazar'} comando ${commandId}`, 'warn');
-    }
-  }
-
   // ─── Send legacy command to bridge.py root POST ───────────────────────────
   send(type: string, payload: Record<string, unknown>) {
     if (!this.bridgeOnline) return;

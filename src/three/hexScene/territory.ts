@@ -151,7 +151,7 @@ export function buildRibbonGeometry(
 
 /** Add a thin culture-border band. No additive glow — it read as neon UI
  *  overlay on the terrain and fought the ground for depth. */
-export function addBorderRibbon(edges: BorderEdge[], color: Color, bandOpacity: number): void {
+function addBorderRibbon(edges: BorderEdge[], color: Color, bandOpacity: number): void {
   if (edges.length === 0) return;
 
   // Thinner band, fully inside the owner's frontier: with inset >= half-width

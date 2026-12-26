@@ -2,7 +2,6 @@
 
 Tests cover:
   - ContextDirective creation and deterministic ID generation
-  - suma() deduplication and order preservation
   - budget_prune() respecting must_include and should_include priorities
   - build_mission_prompt() assembly logic
 """
@@ -57,52 +56,6 @@ class TestContextDirective:
         )
         assert dc.metadata["source"] == "issue_spec"
         assert dc.deontic == DEONTIC_MUST
-
-
-class TestTensorContextSuma:
-    """Tests for TensorContext.suma() — union with deduplication."""
-
-    def test_suma_basic(self) -> None:
-        """Union of two DC lists."""
-        tc = TensorContext()
-        a = ContextDirective("x")
-        b = ContextDirective("y")
-        result = tc.suma([a], [b])
-        assert len(result) == 2
-        assert result[0].text == "x"
-        assert result[1].text == "y"
-
-    def test_suma_dedup_by_id(self) -> None:
-        """Duplicates removed, first wins."""
-        tc = TensorContext()
-        a1 = ContextDirective("hello")
-        a2 = ContextDirective("hello")  # same text → same ID
-        result = tc.suma([a1], [a2])
-        assert len(result) == 1
-        assert result[0].text == "hello"
-
-    def test_suma_first_wins(self) -> None:
-        """When duplicated, the entry from list `a` is kept."""
-        tc = TensorContext()
-        dc_a = ContextDirective("text", metadata={"from": "a"})
-        dc_b = ContextDirective("text", metadata={"from": "b"})
-        result = tc.suma([dc_a], [dc_b])
-        assert len(result) == 1
-        assert result[0].metadata["from"] == "a"
-
-    def test_suma_preserves_order(self) -> None:
-        """Order of `a` is preserved; unique items from `b` appended."""
-        tc = TensorContext()
-        dcs_a = [
-            ContextDirective("a"),
-            ContextDirective("b"),
-        ]
-        dcs_b = [
-            ContextDirective("c"),
-            ContextDirective("b"),  # dup, skipped
-        ]
-        result = tc.suma(dcs_a, dcs_b)
-        assert [dc.text for dc in result] == ["a", "b", "c"]
 
 
 class TestTensorContextBudgetPrune:

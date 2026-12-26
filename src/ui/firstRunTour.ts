@@ -2,6 +2,7 @@
 // Civ V greets a new player with an advisor; this is the equivalent: a 4-step
 // walkthrough shown once that teaches the core loop — city = repo → select →
 // spawn an agent → watch the chat. Persisted so it never nags a returning user.
+import { escapeHtml } from './escapeHtml.ts';
 
 const STORAGE_KEY = 'repociv:tour-seen:v1';
 
@@ -51,13 +52,6 @@ export function markTourSeen(): void {
   }
 }
 
-function esc(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
-}
-
 let _step = 0;
 let _root: HTMLElement | null = null;
 let _steps: TourStep[] = TOUR_STEPS;
@@ -85,10 +79,10 @@ function _render(): void {
         ? `<div class="frt-ring" style="left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px"></div>`
         : ''
     }
-    <div class="frt-card" role="dialog" aria-label="${esc(step.title)}">
+    <div class="frt-card" role="dialog" aria-label="${escapeHtml(step.title)}">
       <div class="frt-step">Paso ${_step + 1}/${_steps.length}</div>
-      <h3 class="frt-title">${esc(step.title)}</h3>
-      <p class="frt-body">${esc(step.body)}</p>
+      <h3 class="frt-title">${escapeHtml(step.title)}</h3>
+      <p class="frt-body">${escapeHtml(step.body)}</p>
       <div class="frt-actions">
         <button class="frt-skip" type="button">Saltar</button>
         <button class="frt-next" type="button">${isLast ? '¡Entendido!' : 'Siguiente →'}</button>

@@ -182,18 +182,6 @@ describe('wonder manifest registry', () => {
     });
   });
 
-  describe('isWonderEnabled', () => {
-    it('returns true for the native gaceta', async () => {
-      const { isWonderEnabled } = await import('./manifest.ts');
-      expect(isWonderEnabled('gaceta')).toBe(true);
-    });
-
-    it('returns false for unknown wonders', async () => {
-      const { isWonderEnabled } = await import('./manifest.ts');
-      expect(isWonderEnabled('nonexistent')).toBe(false);
-    });
-  });
-
   describe('getWonderActions', () => {
     it('returns actions for gaceta', async () => {
       const { getWonderActions } = await import('./manifest.ts');
@@ -228,28 +216,6 @@ describe('wonder manifest registry', () => {
     it('returns empty array for unknown wonder', async () => {
       const { getWonderOptionalFeatures } = await import('./manifest.ts');
       expect(getWonderOptionalFeatures('nonexistent')).toEqual([]);
-    });
-  });
-
-  describe('isActionOptIn', () => {
-    it('returns true for opt-in actions', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('gaceta', 'foreign_relations_report')).toBe(true);
-    });
-
-    it('returns false for safe default-on actions', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('gaceta', 'open')).toBe(false);
-    });
-
-    it('returns false for unknown action', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('gaceta', 'nonexistent')).toBe(false);
-    });
-
-    it('returns false for unknown wonder', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('nonexistent', 'open')).toBe(false);
     });
   });
 

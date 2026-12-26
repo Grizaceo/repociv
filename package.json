@@ -2,7 +2,7 @@
   "name": "repociv",
   "version": "0.1.0",
   "type": "module",
-  "description": "Civilization-style hex map of ~/.hermes/workspace/repos/ — agents are units, background processes are buildings",
+  "description": "Civilization-style hex map of your repos: each repo is a city, each AI agent a unit, background processes are buildings",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -16,6 +16,7 @@
     "perf:browser": "node scripts/perf/browser-frames.mjs",
     "connect": "bash -c 'P=.venv/bin/python; [ -x \"$P\" ] || P=python3; exec \"$P\" scripts/connect.py \"$@\"' connect",
     "test:e2e:list": "playwright test --list",
+    "demo": "bash scripts/demo.sh",
     "start": "bash scripts/dev-start.sh",
     "stop": "bash scripts/dev-stop.sh",
     "health": "bash scripts/healthcheck.sh",

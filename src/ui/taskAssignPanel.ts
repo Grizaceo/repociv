@@ -4,6 +4,8 @@
 
 import type { LocalUnit, AgentTask } from '../types.ts';
 import { ensurePanel, hidePanel, showPanel, bindPanelAction } from './panelShell.ts';
+import { contextBarColor } from '../gameConfig.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const POLL_MS = 250;
 
@@ -101,7 +103,7 @@ function _render(): void {
 
   body.innerHTML = units
     .map((u) => {
-      const fatiguePct = Math.round((u.fatigue / u.maxFatigue) * 100);
+      const contextPct = Math.round((u.fatigue / u.maxFatigue) * 100);
       const icon = STATUS_ICON[u.state] ?? '?';
       const optionsHtml = TASK_OPTIONS.map(
         (opt) =>
@@ -112,12 +114,12 @@ function _render(): void {
       <div class="task-assign-row" data-unit-id="${u.id}">
         <div class="task-assign-main">
           <span class="task-assign-icon" style="color:${u.color}">${icon}</span>
-          <span class="task-assign-name" style="color:${u.color}">${_esc(u.name)}</span>
-          <span class="task-assign-state">${_esc(u.state.replace(/_/g, ' '))}</span>
+          <span class="task-assign-name" style="color:${u.color}">${escapeHtml(u.name)}</span>
+          <span class="task-assign-state">${escapeHtml(u.state.replace(/_/g, ' '))}</span>
         </div>
         <div class="task-assign-meta">
-          <div class="task-assign-fatigue" title="Fatiga ${fatiguePct}%">
-            <div class="task-assign-fatigue-bar" style="width:${fatiguePct}%"></div>
+          <div class="task-assign-fatigue" title="Contexto disponible ${contextPct}%">
+            <div class="task-assign-fatigue-bar" style="width:${contextPct}%;background:${contextBarColor(contextPct / 100)}"></div>
           </div>
           <select class="task-assign-select" data-unit-id="${u.id}">
             <option value="" ${!u.assignedTask ? 'selected' : ''}>— Auto —</option>
@@ -142,14 +144,6 @@ function _render(): void {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function _esc(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function _getOrCreate(): HTMLElement {
   if (_panel) return _panel;
   _panel = ensurePanel(

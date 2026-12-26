@@ -84,7 +84,7 @@ La mayoría de proyectos así mueren por una de tres razones:
 
 El proyecto está explícitamente evitando los tres:
 
-- **Va a dogfoodear** ([`SCOPE.md`](SCOPE.md)) → mata el #1.
+- **Va a dogfoodear** ([`SCOPE.md`](../SCOPE.md)) → mata el #1.
 - **Aceptó parar de expandir** cuando se lo señalaron → mata el #2 (al menos esta vuelta).
 - **Decidió no publicar hasta que prefiera RepoCiv a no usarlo** → mata el #3.
 
@@ -100,7 +100,7 @@ Otras señales positivas observadas durante la auditoría:
 - ESLint con `--max-warnings=0` y `tsc --noEmit` clean. No es decorativo.
 - Documentación viva, honesta cuando algo está incompleto, no aspiracional.
 - 22 documentos históricos condensados sin perder el track (ver
-  [`EVOLUTION.md`](EVOLUTION.md)).
+  [`EVOLUTION.md`](../EVOLUTION.md)).
 
 ---
 

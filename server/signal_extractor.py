@@ -14,7 +14,6 @@ Signals extracted:
 """
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 
@@ -218,11 +217,6 @@ class SignalExtractor:
 
         # --- Default: balanced model (no dominant signal detected) -----------
         return "EQUILIBRIO"
-
-
-def get_inference_provider() -> str:
-    """Which runtime executes tier models (default hermes/CLI gateway)."""
-    return (os.environ.get("REPOCIV_INFERENCE_PROVIDER") or "hermes").strip().lower()
 
 
 def provider_tier_mapping() -> dict[str, str]:

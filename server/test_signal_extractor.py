@@ -132,11 +132,3 @@ class TestSignalExtractor:
         """Keywords should match whole words, not substrings."""
         result = self.extractor.extract("This is optimized code")  # 'optimize' not present
         assert result.is_cost_critical is False
-
-
-# --- provider-aware mappings (hackathon A2) -------------------------------
-def test_provider_defaults_to_hermes(monkeypatch):
-    from server import signal_extractor as se
-    monkeypatch.delenv("REPOCIV_INFERENCE_PROVIDER", raising=False)
-    assert se.get_inference_provider() == "hermes"
-    assert se.tier_to_model("ECONOMICO") == "claude-haiku-3-5"

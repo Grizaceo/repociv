@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Seguridad
+
+- **Una página web ya no puede dar órdenes a RepoCiv.** Con RepoCiv abierto, cualquier sitio visitado en el mismo navegador podía enviar comandos a `localhost`. Ahora el bridge y el servidor de la interfaz rechazan las escrituras que vienen de otro origen. Ver `SECURITY.md`.
+
+### Demo e instalación
+
+- **`npm run demo`** abre el mapa con repos de ejemplo, sin Hermes, token ni `.env`, y borra su estado al salir. `npm start` instala lo que falte la primera vez.
+- `npm start` y `npm stop` solo cierran un RepoCiv de la misma carpeta. Antes cerraban cualquier programa que usara sus puertos.
+- `npm stop` detiene también la interfaz: antes podía quedar corriendo.
+- README, guía de inicio y CONTRIBUTING revisados contra una copia limpia: se quitaron pasos que fallaban (`npm run assets` no hace falta) y atajos que ya no existían.
+- La dirección por defecto de Hermes es la misma en todo el código (`localhost:8642`). Si tu gateway usa otra, ponla en `HERMES_URL`.
+
+### Limpieza
+
+- Unas 8.500 líneas menos de código sin uso, pruebas que probaban copias y documentos viejos (movidos a `docs/archive/`).
+- La oficina plana en 2D, que ya no se podía abrir, dejó de dibujarse por debajo de la isométrica.
+- Los umbrales de contexto de Configuración ahora sí cambian el color de las barras.
+- El panel de harness ya no marca con ✘ los que están sanos.
+- Las fuentes de Google ya no retrasan la primera imagen.
+
 ### Added
 
 - **Editor de mapa y naciones (`feat/map-edit-nations`)** — el mapa deja de ser de solo lectura en todo lo que no sea repositorio. Nueva pestaña **Naciones** en el panel lateral (crear, renombrar, recolorear y asignar ciudades a una bandera) y un **editor de mapa** con hotkey `K`: una barra flotante con cinco herramientas — *Mover* (arrastrar una ciudad), *Terreno* (pintar), *Nación* (alinear con un clic), *Crear* (fundar una ciudad con un repo) y *Borrar* (quitar una ciudad del mapa o borrar un hex). El botón `✥` de mover ciudad, que solo resolvía un caso, se retira en favor del editor.
@@ -45,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Lote P1 — gates de durabilidad y validación (R01–R16)** — cierre verificado de los ocho hallazgos del audit P1 (R01–R06, R12, R16) con evidencia ejecutada y probes adversariales: entrega durable de aprobaciones (R01: recuperación de intents antes de arrancar el worker y dedupe contra el event store para que un intent que sobrevive a un crash no re-ejecute el comando; **reabierto el 2026-10-25** por el fallo de claim + respuesta duplicada, ver Fixed), validación honesta de contratos mínimos autogenerados (R02), timeout de paso con cancelación veraz (R03 — **reabierto**, ver corrección arriba), matriz de protección de ejecución por ruta (R04), código cargado y capacidad de audit sin exponer secretos (R05), inventario de features reconciliado con `SCOPE.md` (R06), reconciliación de tareas interrumpidas antes de cualquier replay (R12 — **reabierto**, ver corrección arriba) y confinamiento de IDs de repo/issue antes de tocar el filesystem (R16). Evaluación end-to-end en `docs/ROADMAP-E2E-2026-10-14.html`; evidencia por hallazgo en `docs/audits/p1-*`.
+- **Lote P1 — gates de durabilidad y validación (R01–R16)** — cierre verificado de los ocho hallazgos del audit P1 (R01–R06, R12, R16) con evidencia ejecutada y probes adversariales: entrega durable de aprobaciones (R01: recuperación de intents antes de arrancar el worker y dedupe contra el event store para que un intent que sobrevive a un crash no re-ejecute el comando; **reabierto el 2026-10-25** por el fallo de claim + respuesta duplicada, ver Fixed), validación honesta de contratos mínimos autogenerados (R02), timeout de paso con cancelación veraz (R03 — **reabierto**, ver corrección arriba), matriz de protección de ejecución por ruta (R04), código cargado y capacidad de audit sin exponer secretos (R05), inventario de features reconciliado con `SCOPE.md` (R06), reconciliación de tareas interrumpidas antes de cualquier replay (R12 — **reabierto**, ver corrección arriba) y confinamiento de IDs de repo/issue antes de tocar el filesystem (R16). Evaluación end-to-end en `docs/archive/ROADMAP-E2E-2026-10-14.html`; evidencia por hallazgo en `docs/audits/p1-*`.
 - **Mapa 2D biselado y rutas de movimiento estilo Civ V (Fase 2)** — celdas hexagonales 2.5D de Screaming Brain Studios (CC0) empaquetadas en `public/assets/hex-tiles-2d.webp` con fallback al pattern anterior; silueta de ciudad por nivel (hamlet → capital) con sprites Kenney 2D y declutter de labels a bajo zoom; rutas de unidad como spline continua (Catmull-Rom) con doble trazo, punta de flecha y pips numerados por paso en 2D, y cinta 3D elevada (`UnitPathRibbon3D`) durante move/drag en WebGL.
 - **Kits Kenney CC0 en el 3D macro y la vista local (Fase 3)** — edificios semánticos para Wonders y procesos (`building-wizard-tower` IA/inferencia, `-smelter` workers, `-watermill` pipelines/cron, `-port` red/MCP, `-mine` datos/ledger), estandartes de salud Git sobre cada ciudad (verde = limpia, rojo = cambios o conflictos según `/api/pending-work`), `bridge.glb` sobre ríos en `Rivers3D`, y mobiliario (`fountain-round`, `lantern`, `detail-crate`, `hedge`) instanciado con `InstancedMesh` en las salas de `LocalTile3D`. Todo con fallback procedural si WebGL/GLTF falla; presupuesto GLB total 719 KB / 1.536 KB.
 - **Medallas, identidad real de unidades y reconciliación R06 (Fase 4)** — badges de medallas Kenney CC0 (12 KB) en `src/ui/panel.ts` y medalla dorada en veredictos validados de `validationVerdict.ts`; labels de unidad con el harness/perfil real (Claude Code, Codex CLI, Cursor, Hermes, Worker, Scout) en vez del genérico «Agente Principal N»; `docs/ROADMAP.md` y `docs/COMPARISON.md` reconciliados con `SCOPE.md` (FrugalGPT Router, Swarm Engine y SICA marcados como retirados; MCP 44 tools, pending-work y hooks de posición documentados).

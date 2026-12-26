@@ -29,7 +29,7 @@ def test_init_bridge_state_rebinds_persistent_paths(tmp_path):
 
 def _start_test_server():
     server = ThreadingHTTPServer(("localhost", 0), bridge.BridgeHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     host, port = server.server_address
     return server, f"http://{host}:{port}"
@@ -420,7 +420,7 @@ def test_bridge_host_blank_is_not_an_override():
 
 # ─── Approval idempotency ─────────────────────────────────────────────────────
 
-def test_approval_concurrent_requests_only_one_succeeds():
+def test_approval_concurrent_requests_only_one_succeeds(monkeypatch):
     """Three simultaneous /approvals/<id>/approve requests — exactly one succeeds."""
     CMD_ID = "test-approval-idempotency-001"
     bridge._add_approval({
@@ -429,6 +429,8 @@ def test_approval_concurrent_requests_only_one_succeeds():
         "created_by": "user", "risk": "low",
     })
 
+    enqueued = []
+    monkeypatch.setattr(bridge._sched, "enqueue", enqueued.append)
     server, base = _start_test_server()
     results: list[dict] = []
     lock = threading.Lock()
@@ -441,7 +443,7 @@ def test_approval_concurrent_requests_only_one_succeeds():
                 headers=_auth_headers({"Content-Type": "application/json"}),
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=3) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode())
                 with lock:
                     results.append(data)
@@ -458,13 +460,19 @@ def test_approval_concurrent_requests_only_one_succeeds():
         for t in threads:
             t.start()
         for t in threads:
-            t.join(timeout=5)
+            t.join(timeout=20)
 
         ok_count = sum(1 for r in results if r.get("ok") is True)
-        not_found_count = sum(1 for r in results if r.get("error") == "approval not found")
+        # A loser that arrives while the winner is still handing the command over
+        # gets "already consumed" instead of "not found" (DURABLE_APPROVAL_DELIVERY.md).
+        lost = [r for r in results if r.get("error") in {
+            "approval not found",
+            "approval already consumed; durable intent left for recovery",
+        }]
 
         assert ok_count == 1, f"Expected exactly 1 success, got {ok_count}: {results}"
-        assert not_found_count == 2, f"Expected 2 'not found', got {not_found_count}: {results}"
+        assert len(lost) == 2, f"Expected 2 refusals, got {len(lost)}: {results}"
+        assert [c.id for c in enqueued] == [CMD_ID], "the command must be queued once"
     finally:
         server.shutdown()
         server.server_close()

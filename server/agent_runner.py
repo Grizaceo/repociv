@@ -61,10 +61,6 @@ def set_model_override(unit_id: str, provider: str, model: str) -> None:
     _model_overrides[unit_id] = {"provider": provider, "model": model}
 
 
-def get_model_override(unit_id: str) -> dict[str, str] | None:
-    return _model_overrides.get(unit_id)
-
-
 def configure(*, send: SendFn | None = None, save: SaveMissionFn | None = None) -> None:
     global send_to_repociv, save_mission
     if send is not None:
@@ -299,10 +295,6 @@ def resolve_agent_working_dir(city_id: str, repo_path: str = "") -> str | None:
         city_id, repo_path, runner_file=__file__,
         resolve_selected_repo=lambda city, repo: _rrs.resolve_selected_repo(city, repo),
     )
-
-
-def _resolve_city_path(city_id: str) -> str | None:
-    return resolve_agent_working_dir(city_id)
 
 
 def _session_city_slug(city_id: str) -> str:

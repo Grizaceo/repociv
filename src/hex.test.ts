@@ -1,12 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   axialDistance,
-  axialRing,
   axialRound,
-  axialLine,
   spiralCoords,
   axialNeighbours,
-  axialEquals,
   axialToPixel,
   pixelToAxial,
   pixelToAxialFraction,
@@ -42,37 +39,6 @@ describe('axialDistance', () => {
   });
 });
 
-describe('axialRing', () => {
-  it('returns [center] for radius 0', () => {
-    const ring = axialRing({ q: 0, r: 0 }, 0);
-    expect(ring).toHaveLength(1);
-    expect(ring[0]).toEqual({ q: 0, r: 0 });
-  });
-
-  it('returns 6 hexes for radius 1', () => {
-    const ring = axialRing({ q: 0, r: 0 }, 1);
-    expect(ring).toHaveLength(6);
-    for (const h of ring) {
-      expect(axialDistance({ q: 0, r: 0 }, h)).toBe(1);
-    }
-  });
-
-  it('returns 18 hexes for radius 3', () => {
-    const ring = axialRing({ q: 0, r: 0 }, 3);
-    expect(ring).toHaveLength(18);
-  });
-
-  it('all hexes in ring are at correct distance', () => {
-    for (const r of [1, 2, 3, 5]) {
-      const ring = axialRing({ q: 1, r: -1 }, r);
-      expect(ring).toHaveLength(r * 6);
-      for (const h of ring) {
-        expect(axialDistance({ q: 1, r: -1 }, h)).toBe(r);
-      }
-    }
-  });
-});
-
 describe('axialRound', () => {
   it('rounds to nearest hex', () => {
     expect(axialRound({ q: 0.4, r: 0.4 })).toEqual({ q: 0, r: 1 });
@@ -87,34 +53,6 @@ describe('axialRound', () => {
     const r = axialRound({ q: -0.6, r: -0.3 });
     expect(typeof r.q).toBe('number');
     expect(typeof r.r).toBe('number');
-  });
-});
-
-describe('axialLine', () => {
-  it('returns single hex for same start and end', () => {
-    const line = axialLine({ q: 2, r: -1 }, { q: 2, r: -1 });
-    expect(line).toHaveLength(1);
-    expect(line[0]).toEqual({ q: 2, r: -1 });
-  });
-
-  it('includes start and end coords', () => {
-    const start = { q: 0, r: 0 };
-    const end = { q: 3, r: 0 };
-    const line = axialLine(start, end);
-    expect(axialEquals(line[0]!, start)).toBe(true);
-    expect(axialEquals(line[line.length - 1]!, end)).toBe(true);
-  });
-
-  it('has correct length', () => {
-    const line = axialLine({ q: 0, r: 0 }, { q: 4, r: 0 });
-    expect(line).toHaveLength(5); // N+1 points
-  });
-
-  it('each step is a neighbour', () => {
-    const line = axialLine({ q: 0, r: 0 }, { q: 3, r: -3 });
-    for (let i = 1; i < line.length; i++) {
-      expect(axialDistance(line[i - 1]!, line[i]!)).toBe(1);
-    }
   });
 });
 

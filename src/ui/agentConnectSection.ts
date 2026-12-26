@@ -22,7 +22,7 @@ export interface AgentClientRow {
   docs: string;
 }
 
-export interface McpToolInfo {
+interface McpToolInfo {
   name: string;
   mutates: boolean;
   description: string;

@@ -141,7 +141,8 @@ resto.
 - `bridge.py` todavía expone fachadas finas (`run_agent`, `_execute_streaming`,
   `get_unit_fatigue`…) porque otros módulos y pruebas las importan desde ahí.
   Moverlas exige cambiar esos importadores; no aporta orden por sí solo.
-- `suvadu_tracker.py` reexporta todo lo que se movió a `suvadu_*`, porque
-  muchos módulos y pruebas lo importan desde ahí. Para parchear una función
-  movida en una prueba, hay que parchearla en su módulo nuevo (por ejemplo
-  `suvadu_places._enclosing_git_repo`).
+- `suvadu_tracker.py` reexporta los nombres de `suvadu_*` que usan las rutas y
+  las pruebas. Los lectores de sesiones importan de `suvadu_parse` y
+  `suvadu_places`, nunca del rastreador, para no formar ciclos. Para parchear
+  una función movida en una prueba, hay que parchearla en su módulo (por
+  ejemplo `suvadu_places._enclosing_git_repo`).

@@ -156,7 +156,7 @@ con `pytest server/`.
 
 - 📄 `PROPOSED_IMPROVEMENTS_REPOCIV.md` — manifiesto inicial (semilla del
   plan vivo).
-- 📄 `docs/implementation_plan.md` ← **plan vivo** (no archivado).
+- 📄 `docs/archive/implementation_plan.md` ← **plan vivo** (no archivado).
 
 ---
 
@@ -193,10 +193,10 @@ y se congela el scope hasta que el dogfooding dicte qué expandir.
 
 ## ¿Qué sigue?
 
-El roadmap operacional vive en `docs/implementation_plan.md` (las 6 fases
+El roadmap operacional vive en `docs/archive/implementation_plan.md` (las 6 fases
 ya cerradas + métricas de éxito) y `execplan/repociv-harness-control-plane.md`
 (plan ejecutable día a día). El roadmap *de visión* (multi-device, 3D, mesh
-discovery, eBPF, Linux Landlock) vive en `docs/AUDIT_DELTA_ADDENDUM.md`
+discovery, eBPF, Linux Landlock) vive en `docs/archive/AUDIT_DELTA_ADDENDUM.md`
 pero está explícitamente bloqueado por el dogfooding según `docs/SCOPE.md`.
 
 Si en algún momento se quiere recuperar un documento borrado:

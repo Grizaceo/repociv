@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import type { District, Tile, WonderType } from '../types.ts';
 import {
-  areWonderPropsReady,
   areWonderPropsSettled,
   clearWonderProps,
   getWonderPropsGroup,
@@ -52,8 +51,7 @@ afterEach(() => {
 });
 
 describe('WonderProps3D', () => {
-  it('props are ready and settled — the builder is procedural, not async', () => {
-    expect(areWonderPropsReady()).toBe(true);
+  it('props are settled — the builder is procedural, not async', () => {
     expect(areWonderPropsSettled()).toBe(true);
   });
 

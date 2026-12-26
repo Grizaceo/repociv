@@ -21,6 +21,7 @@ import {
   type HermesStatus,
 } from '../hermesStatus.ts';
 import { registerPoll, type PollUnregister } from './pollScheduler.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const BANNER_ID = 'hermes-degraded-banner';
 const SESSION_DISMISS_KEY = 'repociv:hermes-banner-dismissed';
@@ -95,15 +96,6 @@ export function buildHermesBannerHtml(status: HermesStatus): string | null {
       <button class="hermes-banner-refresh" type="button">Reintentar probe</button>
     </div>
   `;
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 /**

@@ -59,13 +59,6 @@ export {
   undoFoundCity,
   undoMoveCity,
 } from './map/editOps.ts';
-export type {
-  MapEditOpts,
-  RemovedCity,
-  MovedCityPersist,
-  MovedCity,
-  FoundedCity,
-} from './map/editOps.ts';
 export {
   recalculateAllTerritories,
   reconnectCities,
@@ -76,7 +69,6 @@ export {
 } from './map/cityOps.ts';
 export { moveCitySync, relocateCity } from './map/editOps.ts';
 export { assignWonderCoords, syncWorldWonders } from './map/wonders.ts';
-export type { WonderPlacement } from './map/wonders.ts';
 export { TERRAIN_COLOR } from './map/terrain.ts';
 export {
   loadSelectedRepoPaths,
@@ -92,12 +84,7 @@ export {
   removeMapRoot,
   pickMapRootFolder,
 } from './map/repoSelection.ts';
-export type {
-  ScannedRepo,
-  RepoSelectionState,
-  MapRootInfo,
-  MapRootsResponse,
-} from './map/repoSelection.ts';
+export type { ScannedRepo, MapRootInfo } from './map/repoSelection.ts';
 
 // ─── Skill & session metadata (from Hermes workspace) ───────────────────────
 async function fetchSkillHealth(repoName: string): Promise<'ok' | 'stale' | 'broken' | undefined> {

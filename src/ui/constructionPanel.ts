@@ -10,6 +10,7 @@ import { openMapEditor } from './mapEditor.ts';
 import { showNotification } from './notificationBanner';
 import { trackPanelOpen } from './analytics.ts';
 import { resetTourState } from './firstRunTour.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 let isOpen = false;
 let _rendererRef: {
@@ -158,12 +159,6 @@ export function refreshCityList(): void {
       }
     });
   });
-}
-
-function escapeHtml(text: string): string {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
 }
 
 function refreshRepoSelect(): void {

@@ -2,7 +2,6 @@
 
 import { tileKey } from '../types.ts';
 import type { Renderer } from '../renderer.ts';
-import { threeOverlays } from './threeOverlays.ts';
 
 export function handleRendererClick(r: Renderer, e: MouseEvent) {
   // Backstop: even if a code path bypasses the listener-level
@@ -86,16 +85,7 @@ export function handleRendererClick(r: Renderer, e: MouseEvent) {
     r.onUnitSelect?.(null);
     r.onCitySelect?.(city.id);
     r.onTileInspect?.(city.name, city.coord, city.id);
-    // City panel (onCitySelect) is enough — no 3D billboard overlay.
-    if (r.worldRenderMode === 'webgl') {
-      threeOverlays.tilePopup?.clearTilePopup();
-    }
     return;
-  }
-
-  // Empty tile click: clear any existing 3D popup.
-  if (r.worldRenderMode === 'webgl') {
-    threeOverlays.tilePopup?.clearTilePopup();
   }
 
   r.selectedUnit = null;

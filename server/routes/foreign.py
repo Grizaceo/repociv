@@ -206,21 +206,6 @@ class _FileTreeLimitExceeded(Exception):
         super().__init__(message)
 
 
-def _configured_repos_root() -> Path:
-    from server import repo_roots_state as _rrs
-
-    state_root = _rrs.active_root()
-    if state_root:
-        return Path(os.path.expanduser(state_root)).resolve()
-    map_root = (
-        os.environ.get("REPOCIV_MAP_ROOT")
-        or os.environ.get("REPOCIV_REPOS_ROOT")
-        or os.environ.get("WORKSPACE_ROOT")
-        or str(Path.home() / ".hermes" / "workspace" / "repos")
-    )
-    return Path(os.path.expanduser(map_root)).resolve()
-
-
 def _path_under_root(path: Path, root: Path) -> bool:
     try:
         path.resolve().relative_to(root.resolve())

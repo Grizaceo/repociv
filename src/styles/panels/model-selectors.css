@@ -639,18 +639,6 @@
   padding: 2px 0;
   white-space: pre;
 }
-.git-status-M {
-  color: #c8a84b;
-}
-.git-status-A {
-  color: #5b9b5b;
-}
-.git-status-D {
-  color: #d45b5b;
-}
-.git-status-untracked {
-  color: #888;
-}
 .git-branch {
   font-family: var(--font-ui);
   font-size: 13px;

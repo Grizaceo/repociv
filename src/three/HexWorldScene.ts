@@ -91,7 +91,6 @@ import {
 } from './CityWalls3D.ts';
 import { ensureUnitPropsLoad } from './UnitProps3D.ts';
 import { getTileFlashGroup, flashTile, tickTileFlash, clearTileFlash } from './TileFlash3D.ts';
-import { getTilePopupGroup, clearTilePopup } from './TilePopup3D.ts';
 import {
   getFogTransitionGroup,
   updateFogTransition,
@@ -227,7 +226,6 @@ export function createHexWorldScene(): Scene {
   scene.add(getUnitPathGroup());
   scene.add(getUnitGroup());
   scene.add(getTileFlashGroup());
-  scene.add(getTilePopupGroup());
   scene.add(getFogTransitionGroup());
   scene.add(getLabelGroup());
   scene.add(getWonderPropsGroup());
@@ -793,7 +791,6 @@ export function disposeHexWorldScene(scene: Scene): void {
   clearUnits();
   clearUnitPaths();
   clearTileFlash();
-  clearTilePopup();
   clearFogTransition();
   areCityPropsSettledCalled = false;
   areCityWallsSettledCalled = false;

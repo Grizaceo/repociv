@@ -5,7 +5,7 @@
 // persists. Hotkeys still reach the hidden panels — this only declutters the
 // visible surface, it does not disable functionality.
 //
-// See docs/UX_IMPROVEMENT_PLAN.md (B1). The core/advanced split lives in
+// See docs/archive/UX_IMPROVEMENT_PLAN.md (B1). The core/advanced split lives in
 // index.html via the data-hud-tier attribute; this module just flips a body
 // class and remembers the preference.
 

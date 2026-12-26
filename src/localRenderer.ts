@@ -1,15 +1,10 @@
-// ─── RepoCiv — Local Renderer (RimWorld-style 2D grid) ─────────────────────────
+// ─── RepoCiv — Local Renderer (isometric office view) ─────────────────────────
 // Types
 import type { LocalWorld, LocalTile, LocalUnit, ZoneType } from './types.ts';
 import { loadOfficeAtlas } from './officeAtlas.ts';
 import { darkenHex } from './isoOfficeRenderer.ts';
-import {
-  EXT_COLOR,
-  drawRoomLabel as drawRoomLabelModule,
-  drawWorkbenchClusterPanel,
-} from './local2dAssets.ts';
-import { buildIsoStaticLayer, buildStaticLayer } from './localStaticLayers.ts';
-import { worldToScreen, screenToWorld } from './hex.ts';
+import { EXT_COLOR } from './extColors.ts';
+import { buildIsoStaticLayer } from './localStaticLayers.ts';
 import {
   renderIso as renderIsoModule,
   drawIsoTile as drawIsoTileModule,
@@ -27,42 +22,8 @@ import {
   jumpToTile as cameraJumpToTile,
   animateCamera as cameraAnimate,
   tickCameraAnimation,
-  TILE_SIZE,
 } from './localRenderer/camera.ts';
-import {
-  makeOverlayState,
-  makeAssetState,
-  drawPowerOverlay,
-  drawTemperatureOverlay,
-  drawWindowLightRays,
-  drawZonePaintPreview,
-  drawZones,
-  type OverlayState,
-  type AssetState,
-} from './localRenderer/overlays.ts';
-import {
-  drawDynamicDoorTile as tileDrawDynamicDoor,
-  drawDynamicWorkbenchTile as tileDrawDynamicWorkbench,
-  drawTileModule,
-  type TileDrawContext,
-} from './localRenderer/tileDrawing.ts';
-import {
-  getUnitAt,
-  getNpcAt,
-  drawLocalUnit,
-  drawWorkbenchLabels2D,
-  drawWorkbenchTooltip2D,
-  drawDragAssignOverlay,
-  drawLoadingIndicator,
-} from './localRenderer/unitDrawing.ts';
-import {
-  initParticlePool as particleInit,
-  spawnSpark as particleSpawnSpark,
-  spawnZzz as particleSpawnZzz,
-  spawnBreath as particleSpawnBreath,
-  updateAndDrawParticles as particleUpdateDraw,
-  type LocalParticle,
-} from './localRenderer/particles.ts';
+import { getUnitAt, getNpcAt, drawDragAssignLine } from './localRenderer/unitDrawing.ts';
 import {
   createInputState,
   setInputActive as inputSetActive,
@@ -94,14 +55,18 @@ const ISO_ZONE_LIGHT: Record<string, string> = {
   biophilic: 'rgba(200, 255, 245, 0.06)',
 };
 
+// The office drawing is cached until the repo, its desks or its dense rooms change.
+export function staticLayerKey(world: LocalWorld): string {
+  const desks = world.rooms.reduce((n, r) => n + r.workbenches.length, 0);
+  return `${world.repoId}:${desks}:${world.rooms.filter((r) => r.highDensity).length}`;
+}
+
 // ─── Main renderer class ───────────────────────────────────────────────────────
 export class LocalRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private world: LocalWorld | null = null;
   private tokens: Record<string, string> = {};
-  private staticLayer: HTMLCanvasElement | null = null;
-  private staticWorldId: string | null = null;
   private isoStaticLayer: HTMLCanvasElement | null = null;
   private isoStaticWorldId: string | null = null;
   private _isoStaticOffsetX = 0;
@@ -111,16 +76,12 @@ export class LocalRenderer {
   private _fpsFrames = 0;
   private _fpsLastTime = 0;
   private _fpsValue = 0;
-  private static readonly MAX_PARTICLES = 64;
-  private particles: LocalParticle[] = [];
   private _cleanMode = false;
   private _currentLod: 'low' | 'medium' | 'high' = 'medium';
   private _powerOverlay = false;
-  private _isometric = true;
   private _workbenchLabelOverlay = false;
   private _debugOverlay = false;
   private _temperatureOverlay = false;
-  private _loadingIndicator = false;
   private _localUnits: LocalUnit[] = [];
   /** @internal accessed from unitDrawing */
   private input: InputState;
@@ -151,7 +112,6 @@ export class LocalRenderer {
     this.trans = createTransitionState();
     this.resize();
     this.cacheTokens();
-    this.particles = particleInit([], LocalRenderer.MAX_PARTICLES);
   }
 
   private cacheTokens() {
@@ -174,16 +134,14 @@ export class LocalRenderer {
 
   setWorld(world: LocalWorld) {
     this.world = world;
-    this.staticLayer = null;
     this.isoStaticLayer = null;
     this._camAnim = null;
     void loadOfficeAtlas().then((ok) => {
       if (ok) {
         this.isoStaticLayer = null;
-        this.staticLayer = null;
       }
     });
-    centerOnWorld(this.cam, this._isometric, world);
+    centerOnWorld(this.cam, world);
   }
 
   private resize() {
@@ -193,21 +151,11 @@ export class LocalRenderer {
     this.cam.cy = this.canvas.height / 2;
   }
 
-  setIsometric(v: boolean): void {
-    this._isometric = v;
-    this.staticLayer = null;
-  }
-  isIsometric(): boolean {
-    return this._isometric;
-  }
   setCleanMode(v: boolean): void {
     this._cleanMode = v;
   }
   isCleanMode(): boolean {
     return this._cleanMode;
-  }
-  setWorkbenchLabelOverlay(v: boolean): void {
-    this._workbenchLabelOverlay = v;
   }
   toggleWorkbenchLabels(): boolean {
     this._workbenchLabelOverlay = !this._workbenchLabelOverlay;
@@ -220,21 +168,12 @@ export class LocalRenderer {
     this._debugOverlay = !this._debugOverlay;
     return this._debugOverlay;
   }
-  isDebugOverlay(): boolean {
-    return this._debugOverlay;
-  }
-  setPowerOverlay(v: boolean): void {
-    this._powerOverlay = v;
-  }
   togglePowerOverlay(): boolean {
     this._powerOverlay = !this._powerOverlay;
     return this._powerOverlay;
   }
   isPowerOverlay(): boolean {
     return this._powerOverlay;
-  }
-  setTemperatureOverlay(v: boolean): void {
-    this._temperatureOverlay = v;
   }
   toggleTemperatureOverlay(): boolean {
     this._temperatureOverlay = !this._temperatureOverlay;
@@ -253,19 +192,9 @@ export class LocalRenderer {
     this.cam.y += dy / this.cam.zoom;
     this._camAnim = null;
   }
-  setLoadingIndicator(v: boolean): void {
-    this._loadingIndicator = v;
-  }
   setInputActive(v: boolean): void {
     inputSetActive(this.input, v);
   }
-  getZonePaintMode(): ZoneType | null {
-    return this.input.zonePaintMode;
-  }
-  isZonePaintMode(): boolean {
-    return this.input.zonePaintMode !== null;
-  }
-
   setZonePaintMode(type: ZoneType | null): void {
     this.input.zonePaintMode = type;
     this.input.zonePaintStart = null;
@@ -273,7 +202,7 @@ export class LocalRenderer {
   }
 
   startEnterTransition(): void {
-    startEnterTransition(this.trans, { value: true }, { value: this.cam.zoom });
+    startEnterTransition(this.trans, { value: true });
     this.input.inputActive = true;
   }
   startExitTransition(): void {
@@ -300,15 +229,13 @@ export class LocalRenderer {
   }
 
   jumpToTile(tileX: number, tileY: number) {
-    cameraJumpToTile(this.cam, this._isometric, tileX, tileY);
+    cameraJumpToTile(this.cam, tileX, tileY);
   }
   animateCameraTo(px: number, py: number, duration = 400): void {
     this._camAnim = cameraAnimate(this.cam, px, py, duration);
   }
   animateCameraToGrid(gridX: number, gridY: number, duration = 400): void {
-    const p = this._isometric
-      ? isoProjectFn(gridX, gridY)
-      : { px: gridX * TILE_SIZE, py: gridY * TILE_SIZE };
+    const p = isoProjectFn(gridX, gridY);
     this.animateCameraTo(p.px, p.py, duration);
   }
 
@@ -479,7 +406,7 @@ export class LocalRenderer {
   }
 
   private screenToTile(sx: number, sy: number): { x: number; y: number } | null {
-    return screenToTile(this.cam, this._isometric, sx, sy);
+    return screenToTile(this.cam, sx, sy);
   }
 
   private getTile(x: number, y: number): LocalTile | null {
@@ -487,51 +414,16 @@ export class LocalRenderer {
   }
 
   private getUnitAt(screenX: number, screenY: number): LocalUnit | null {
-    return getUnitAt(
-      this.cam,
-      this._isometric,
-      this._localUnits,
-      this.world,
-      screenX,
-      screenY,
-      isoProjectFn,
-      screenToWorld,
-    );
+    return getUnitAt(this.cam, this._localUnits, this.world, screenX, screenY);
   }
 
   private getNpcAt(screenX: number, screenY: number): import('./types.ts').LocalNpc | null {
-    return getNpcAt(
-      this.cam,
-      this._isometric,
-      this.world,
-      screenX,
-      screenY,
-      isoProjectFn,
-      screenToWorld,
-    );
+    return getNpcAt(this.cam, this.world, screenX, screenY);
   }
 
   private visibleTileRect(): { x0: number; y0: number; x1: number; y1: number } {
     if (!this.world) return { x0: 0, y0: 0, x1: 0, y1: 0 };
-    return visibleTileRect(
-      this.cam,
-      this._isometric,
-      this.canvas.width,
-      this.canvas.height,
-      this.world,
-    );
-  }
-
-  private rebuildStaticLayer() {
-    if (!this.world) return;
-    const result = buildStaticLayer(this.world, TILE_SIZE, (ctx, tile) => {
-      const originalCtx = this.ctx;
-      this.ctx = ctx;
-      this.drawTile(tile);
-      this.ctx = originalCtx;
-    });
-    this.staticLayer = result.canvas;
-    this.staticWorldId = this.world.repoId;
+    return visibleTileRect(this.cam, this.canvas.width, this.canvas.height, this.world);
   }
 
   private rebuildIsoStaticLayer() {
@@ -560,8 +452,6 @@ export class LocalRenderer {
             tokens: this.tokens,
             extColor: EXT_COLOR,
             doorOpenStates: this.doorOpenStates,
-            spawnZzz: () => {},
-            spawnBreath: () => {},
             darkenHex: (hex: string, pct: number) => darkenHex(hex, pct),
           },
           tile,
@@ -574,7 +464,7 @@ export class LocalRenderer {
     this._isoStaticOffsetX = result.offsetX;
     this._isoStaticOffsetY = result.offsetY;
     this.isoStaticLayer = result.canvas;
-    this.isoStaticWorldId = `${world.repoId}:${world.rooms.reduce((n, r) => n + r.workbenches.length, 0)}:${world.rooms.filter((r) => r.highDensity).length}`;
+    this.isoStaticWorldId = staticLayerKey(world);
   }
 
   // ─── Render ────────────────────────────────────────────────────────────────
@@ -593,7 +483,6 @@ export class LocalRenderer {
 
     this._currentLod = this.calcLod();
     const lodLow = this._currentLod === 'low';
-    const isClean = this._cleanMode;
     const now = performance.now();
     const dt = Math.min((now - this.lastFrameTime) / 1000, 0.1);
     this.lastFrameTime = now;
@@ -610,12 +499,7 @@ export class LocalRenderer {
       this._fpsLastTime = now;
     }
 
-    const cacheKey = `${world.repoId}:${world.rooms.reduce((n, r) => n + r.workbenches.length, 0)}:${world.rooms.filter((r) => r.highDensity).length}`;
-    if (!this.staticLayer || this.staticWorldId !== cacheKey) {
-      this.rebuildStaticLayer();
-      this.staticWorldId = cacheKey;
-    }
-
+    const cacheKey = staticLayerKey(world);
     // Ground the sector on a dark, faintly warm slate rather than the old
     // paper-white (#FFF8F3). Three reasons it was wrong: it blew out every part
     // of the frame the office does not cover, it fought the diegetic monitor
@@ -649,170 +533,43 @@ export class LocalRenderer {
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.y);
 
-    if (this._loadingIndicator) drawLoadingIndicator(ctx, canvas, this.tokens);
-
-    if (this._isometric && world) {
-      const isoCacheKey = `${world.repoId}:${world.rooms.reduce((n, r) => n + r.workbenches.length, 0)}:${world.rooms.filter((r) => r.highDensity).length}`;
-      if (!this.isoStaticLayer || this.isoStaticWorldId !== isoCacheKey)
-        this.rebuildIsoStaticLayer();
-      renderIsoModule({
-        ctx: this.ctx,
-        cam: this.cam,
-        world,
-        localUnits,
-        dt,
-        lodLow,
-        view: this.visibleTileRect(),
-        tokens: this.tokens,
-        extColor: EXT_COLOR,
-        isoStaticLayer: this.isoStaticLayer,
-        isoStaticOffsetX: this._isoStaticOffsetX,
-        isoStaticOffsetY: this._isoStaticOffsetY,
-        powerOverlay: this._powerOverlay,
-        temperatureOverlay: this._temperatureOverlay,
-        workbenchLabelOverlay: this._workbenchLabelOverlay,
-        debugOverlay: this._debugOverlay,
-        zonePaintMode: this.input.zonePaintMode,
-        zonePaintStart: this.input.zonePaintStart,
-        zonePaintCurrent: this.input.zonePaintCurrent,
-        hoveredTile: this.hoveredTile,
-        hoveredUnit: this.input.hoveredUnit,
-        doorOpenStates: this.doorOpenStates,
-        fpsValue: this._fpsValue,
-        onUnitRendered: this.onUnitRendered,
-        spawnZzz: (x: number, y: number) => this.spawnZzz(x, y),
-        spawnBreath: (x: number, y: number) => this.spawnBreath(x, y),
-        darkenHex: (hex: string, pct: number) => darkenHex(hex, pct),
-      });
-      ctx.restore();
-      const grad = ctx.createRadialGradient(
-        canvas.width / 2,
-        canvas.height / 2,
-        0,
-        canvas.width / 2,
-        canvas.height / 2,
-        canvas.width,
-      );
-      grad.addColorStop(0, 'rgba(255, 248, 243, 0)');
-      grad.addColorStop(0.65, 'rgba(255, 240, 230, 0)');
-      grad.addColorStop(1, 'rgba(245, 220, 205, 0.35)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      return;
-    }
-
-    // ─── Outside world ─────────────────────────────────────────────────────
-    if (world) {
-      const worldPxW = world.width * TILE_SIZE;
-      const worldPxH = world.height * TILE_SIZE;
-      const { wx: left, wy: top } = screenToWorld(cam, 0, 0);
-      const { wx: right, wy: bottom } = screenToWorld(cam, canvas.width, canvas.height);
-      if (left < 0 || top < 0 || right > worldPxW || bottom > worldPxH) {
-        const S = TILE_SIZE;
-        const x0 = Math.floor(left / S) * S,
-          y0 = Math.floor(top / S) * S;
-        const x1 = Math.ceil(right / S) * S,
-          y1 = Math.ceil(bottom / S) * S;
-        for (let ty = y0; ty < y1; ty += S) {
-          for (let tx = x0; tx < x1; tx += S) {
-            if (tx >= 0 && ty >= 0 && tx < worldPxW && ty < worldPxH) continue;
-            const isEven = (Math.abs(tx / S) + Math.abs(ty / S)) % 2 === 0;
-            ctx.fillStyle = isEven ? 'rgb(250,240,230)' : 'rgb(248,235,228)';
-            ctx.fillRect(tx, ty, S, S);
-            ctx.strokeStyle = 'rgba(210, 200, 190, 0.4)';
-            ctx.lineWidth = 0.5;
-            ctx.strokeRect(tx + 0.5, ty + 0.5, S - 1, S - 1);
-            const hash = (Math.abs(tx / S) * 13 + Math.abs(ty / S) * 7) % 11;
-            if (hash === 0 || hash === 5) {
-              const bx = tx + S / 2,
-                by = ty + S / 2;
-              ctx.fillStyle = hash === 0 ? '#608860' : '#90B090';
-              ctx.beginPath();
-              ctx.ellipse(bx, by, S * 0.35, S * 0.25, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = hash === 0 ? '#8BC34A' : '#A5D6A7';
-              ctx.beginPath();
-              ctx.ellipse(bx - 2, by - 2, S * 0.2, S * 0.15, -0.3, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-        ctx.strokeStyle = 'rgba(220, 200, 185, 0.5)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(0.5, 0.5, worldPxW - 1, worldPxH - 1);
-      }
-    }
-
-    if (this.staticLayer) ctx.drawImage(this.staticLayer, 0, 0);
-
-    const view = this.visibleTileRect();
-    drawWindowLightRays(this.overlayState(), world, view);
-
-    for (let y = view.y0; y <= view.y1; y++) {
-      for (let x = view.x0; x <= view.x1; x++) {
-        const tile = world.grid[y]![x]!;
-        if (tile.type === 'door') this.drawDynamicDoorTile(tile, dt, localUnits);
-        else if (tile.type === 'workbench') this.drawDynamicWorkbenchTile(tile);
-      }
-    }
-
-    for (const room of world.rooms) {
-      const placed = room.layoutPlan?.deskCount ?? 0;
-      if (room.workbenches.length > placed && room.workbenches.length >= 3) {
-        const { sx, sy } = worldToScreen(
-          this.cam,
-          (room.x + room.width / 2) * TILE_SIZE,
-          room.y * TILE_SIZE,
-        );
-        drawWorkbenchClusterPanel(
-          this.assetState(),
-          sx,
-          sy,
-          room.workbenches.map((wb) => wb.extension),
-        );
-      }
-    }
-
-    if (!lodLow) {
-      for (const room of world.rooms) drawRoomLabelModule(this.assetState(), room);
-    }
-    if (!lodLow) this.drawWorkbenchLabels2D(view);
-    for (const unit of localUnits) this.drawLocalUnit(unit);
-
-    if (this.hoveredTile) {
-      const ht = this.getTile(this.hoveredTile.x, this.hoveredTile.y);
-      if (ht?.workbench) this.drawWorkbenchTooltip2D(ht.workbench);
-    }
-
-    if (!isClean && !lodLow) this.updateAndDrawParticles(dt);
-    if (this._powerOverlay) drawPowerOverlay(this.overlayState(), world, view);
-    if (this._temperatureOverlay) drawTemperatureOverlay(this.overlayState(), world, view);
-    if (world.zones && world.zones.length > 0) drawZones(this.overlayState(), world, view);
-    if (this.input.zonePaintMode && this.input.zonePaintStart && this.input.zonePaintCurrent)
-      drawZonePaintPreview(this.overlayState(), view);
-
-    if (this.hoveredTile) {
-      const { x, y } = this.hoveredTile;
-      ctx.save();
-      ctx.strokeStyle = '#A07840';
-      ctx.lineWidth = 2 / cam.zoom;
-      ctx.strokeRect(x * TILE_SIZE + 1, y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-      ctx.restore();
-    }
-
+    if (!this.isoStaticLayer || this.isoStaticWorldId !== cacheKey) this.rebuildIsoStaticLayer();
+    renderIsoModule({
+      ctx: this.ctx,
+      cam: this.cam,
+      world,
+      localUnits,
+      dt,
+      lodLow,
+      view: this.visibleTileRect(),
+      tokens: this.tokens,
+      extColor: EXT_COLOR,
+      isoStaticLayer: this.isoStaticLayer,
+      isoStaticOffsetX: this._isoStaticOffsetX,
+      isoStaticOffsetY: this._isoStaticOffsetY,
+      powerOverlay: this._powerOverlay,
+      temperatureOverlay: this._temperatureOverlay,
+      workbenchLabelOverlay: this._workbenchLabelOverlay,
+      debugOverlay: this._debugOverlay,
+      zonePaintMode: this.input.zonePaintMode,
+      zonePaintStart: this.input.zonePaintStart,
+      zonePaintCurrent: this.input.zonePaintCurrent,
+      hoveredTile: this.hoveredTile,
+      hoveredUnit: this.input.hoveredUnit,
+      doorOpenStates: this.doorOpenStates,
+      fpsValue: this._fpsValue,
+      onUnitRendered: this.onUnitRendered,
+      darkenHex: (hex: string, pct: number) => darkenHex(hex, pct),
+    });
     if (this.input.dragAssignState === 'dragging' && this.input.dragAssignUnit) {
-      drawDragAssignOverlay(
+      drawDragAssignLine(
         ctx,
         cam,
         this.input.dragAssignUnit,
         this.input.dragAssignMouseX,
         this.input.dragAssignMouseY,
-        this.world,
-        (sx, sy) => this.screenToTile(sx, sy),
-        (x, y) => this.getTile(x, y),
       );
     }
-
     ctx.restore();
     const grad = ctx.createRadialGradient(
       canvas.width / 2,
@@ -827,98 +584,5 @@ export class LocalRenderer {
     grad.addColorStop(1, 'rgba(245, 220, 205, 0.35)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
-  // ─── Drawing helpers (delegate to extracted modules) ──────────────────────
-  private drawTile(tile: LocalTile) {
-    const d: TileDrawContext = {
-      ctx: this.ctx,
-      tokens: this.tokens,
-      world: this.world,
-      getTileFn: (x, y) => this.getTile(x, y),
-      localUnits: this._localUnits,
-      doorOpenStates: this.doorOpenStates,
-      spawnSparkFn: (x, y, color) => this.spawnSpark(x, y, color),
-    };
-    drawTileModule(this.ctx, tile, d);
-  }
-
-  private drawDynamicDoorTile(tile: LocalTile, dt: number, localUnits: LocalUnit[]) {
-    tileDrawDynamicDoor(this.ctx, tile, dt, localUnits, this.world, this.doorOpenStates);
-  }
-
-  private drawDynamicWorkbenchTile(tile: LocalTile) {
-    tileDrawDynamicWorkbench(this.ctx, tile, this._localUnits, (x, y, color) =>
-      this.spawnSpark(x, y, color),
-    );
-  }
-
-  private drawLocalUnit(unit: LocalUnit) {
-    drawLocalUnit(
-      this.ctx,
-      this.cam,
-      unit,
-      this.input.hoveredUnit?.id ?? null,
-      this.tokens,
-      (x, y) => this.spawnZzz(x, y),
-      this.onUnitRendered,
-    );
-  }
-
-  private drawWorkbenchLabels2D(view: { x0: number; y0: number; x1: number; y1: number }) {
-    if (!this.world) return;
-    drawWorkbenchLabels2D(
-      this.ctx,
-      this.cam,
-      this.world,
-      view,
-      this._workbenchLabelOverlay,
-      this.tokens,
-    );
-  }
-
-  private drawWorkbenchTooltip2D(wb: NonNullable<LocalTile['workbench']>) {
-    drawWorkbenchTooltip2D(
-      this.ctx,
-      this.cam,
-      this.canvas,
-      this.hoveredTile,
-      this.world,
-      wb,
-      this.tokens,
-    );
-  }
-
-  private spawnSpark(x: number, y: number, color: string) {
-    particleSpawnSpark(this.particles, x, y, color);
-  }
-  private spawnZzz(x: number, y: number) {
-    particleSpawnZzz(this.particles, x, y, this.tokens.amber400 || '#FBBF24');
-  }
-  private spawnBreath(x: number, y: number) {
-    particleSpawnBreath(this.particles, x, y);
-  }
-  private updateAndDrawParticles(dt: number) {
-    particleUpdateDraw(
-      this.ctx,
-      this.particles,
-      dt,
-      this.tokens.fontMono || "'JetBrains Mono', monospace",
-    );
-  }
-
-  private overlayState(): OverlayState {
-    return makeOverlayState(
-      this.ctx,
-      this.tokens,
-      this.input.zonePaintMode,
-      this.input.zonePaintStart,
-      this.input.zonePaintCurrent,
-      (x, y) => this.spawnBreath(x, y),
-    );
-  }
-
-  private assetState(): AssetState {
-    return makeAssetState(this.ctx, this.tokens);
   }
 }

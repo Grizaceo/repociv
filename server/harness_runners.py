@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
-from server import agent_runner as _ar  # noqa: E402  (late lookup keeps patches on agent_runner effective)
 
 
 def _run_hermes_cli_streaming(
@@ -128,7 +128,7 @@ def _claude_session_args(unit_id: str, city_id: str, *, stateful: bool) -> list[
     ``--session-id <new uuid>``. Never ``--continue``: that resumes the most
     recent conversation in the directory, possibly the user's own session.
     Every id is recorded so the external-agents tracker skips these sessions."""
-    from server.suvadu_tracker import transcript_path  # noqa: PLC0415
+    from server.suvadu_places import transcript_path  # noqa: PLC0415
 
     city = _ar._session_city_slug(city_id)
     return _ar.claude_session_args.session_args(
@@ -553,9 +553,9 @@ def _run_codex_streaming(
 
 
 _QUICK_CHAT_MAX_CHARS = 80
-_ACTION_VERBS_RE = _ar.re.compile(
+_ACTION_VERBS_RE = re.compile(
     r"\b(revisa|lee|edita|crea|borra|corre|ejecuta|busca|analiza|audita|arregla|fix|run|read|edit|write|test|commit|git|ls|grep)\b",
-    _ar.re.IGNORECASE,
+    re.IGNORECASE,
 )
 
 
@@ -578,7 +578,7 @@ def _run_hermes_streaming(
     model: str = "",
     provider: str = "",
 ) -> tuple[bool, str]:
-    HERMES_URL = _ar.os.environ.get("HERMES_URL", "http://localhost:8742/v1/chat/completions")
+    HERMES_URL = _ar.os.environ.get("HERMES_URL", "http://localhost:8642/v1/chat/completions")
     HERMES_KEY = _ar.os.environ.get("HERMES_KEY", "")
     # Priority: explicit payload → per-unit /model/override → env default.
     # Hermes gateway ignores bare `model` unless `provider` is also set (or
@@ -656,3 +656,8 @@ def _run_hermes_streaming(
         )
         _ar._es.record_output_chunk(mission_id, unit_id, text)
         return False, err
+
+
+# Imported last on purpose: agent_runner imports this module while it loads. Names are
+# looked up through `_ar` at call time, so patches on agent_runner stay effective.
+from server import agent_runner as _ar  # noqa: E402

@@ -13,7 +13,6 @@ export interface GameConfig {
   fatigue: {
     warnThreshold: number; // Below this → orange bar (default 0.6 = 60%)
     criticalThreshold: number; // Below this → red bar (default 0.15 = 15%)
-    autoWarnBelow: number; // Console.warn when context drops below this (default 0.2 = 20%)
   };
   // Animation
   animations: {
@@ -35,7 +34,6 @@ const GameConfigSchema = v.object({
     v.object({
       warnThreshold: v.optional(v.number()),
       criticalThreshold: v.optional(v.number()),
-      autoWarnBelow: v.optional(v.number()),
     }),
   ),
   animations: v.optional(
@@ -59,7 +57,6 @@ const DEFAULT_CONFIG: GameConfig = {
   fatigue: {
     warnThreshold: 0.6, // below 60% context → orange
     criticalThreshold: 0.15, // below 15% context → red
-    autoWarnBelow: 0.2, // was hardcoded in game.ts:217
   },
   animations: {
     skipAll: false,
@@ -116,11 +113,6 @@ export function normalizeThresholds(config: GameConfig): GameConfig {
   };
 }
 
-/** Read current config (alias used by gameplay systems). */
-export function getConfig(): GameConfig {
-  return loadConfig();
-}
-
 /** Persist config to localStorage */
 export function saveConfig(cfg: GameConfig): void {
   _cached = normalizeThresholds(cfg);
@@ -154,6 +146,14 @@ export const cfg = {
     return loadConfig().trust;
   },
 };
+
+/** Colour of a remaining-context bar (0–1), per the Settings thresholds. */
+export function contextBarColor(remaining: number): string {
+  const { warnThreshold, criticalThreshold } = cfg.fatigue;
+  if (remaining < criticalThreshold) return '#c0503c';
+  if (remaining < warnThreshold) return '#d08a3a';
+  return '#5b9b5b';
+}
 
 // ─── Deep merge utility ────────────────────────────────────────────────────────
 function deepMerge<T extends object>(base: T, patch: Partial<T>): T {

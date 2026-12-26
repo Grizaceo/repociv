@@ -89,11 +89,6 @@ def list_active(parent_unit_id: str | None = None) -> list[dict[str, Any]]:
     return active
 
 
-def get_run(subagent_id: str) -> dict[str, Any] | None:
-    with _lock:
-        return dict(_runs[subagent_id]) if subagent_id in _runs else None
-
-
 def register_spawn(
     *,
     parent_mission_id: str,

@@ -21,7 +21,7 @@ class _BridgeThread(threading.Thread):
         self.port = self._server.server_address[1]
 
     def run(self) -> None:
-        self._server.serve_forever()
+        self._server.serve_forever(0.01)
 
     def stop(self) -> None:
         self._server.shutdown()

@@ -73,6 +73,7 @@ import { loadThreeMapRenderer, resolveInitialRenderMode } from './three/renderMo
 import { downloadAtlas } from './hexRenderer.ts';
 import { installDebugApi } from './boot/debugApi.ts';
 import { finishLoadingScreen } from './boot/loadingScreen.ts';
+import { loadWebFonts } from './boot/webFonts.ts';
 import { wireCityFocus } from './boot/cityFocus.ts';
 import { wireLocalView } from './boot/localViewWiring.ts';
 
@@ -126,6 +127,7 @@ async function bootstrap() {
   void downloadAtlas().catch(() => undefined);
 
   finishLoadingScreen();
+  loadWebFonts();
 
   // HUD overlays can be rearranged locally without affecting game state.
   initHudWindows();

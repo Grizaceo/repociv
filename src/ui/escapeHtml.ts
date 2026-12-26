@@ -6,7 +6,7 @@
 // Pattern: el.innerHTML = `<span>${escapeHtml(dynamicValue)}</span>`;
 // Never assign raw bridge/agent/repo strings to innerHTML without escapeHtml().
 
-export function escapeHtml(s: string): string {
+export function escapeHtml(s: unknown): string {
   return String(s).replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,

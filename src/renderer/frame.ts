@@ -25,7 +25,7 @@ const NO_NEIGHBORS: Tile[] = [];
 /** Fill behind the 2D map. */
 const MAP_BACKGROUND = '#0d0f08';
 /** World pixels past the screen edge that still count as visible (see pass 1). */
-export const CULL_MARGIN = HEX_SIZE * 3 + 160;
+const CULL_MARGIN = HEX_SIZE * 3 + 160;
 
 export function renderFrame(r: Renderer) {
   const { ctx, canvas, cam } = r;

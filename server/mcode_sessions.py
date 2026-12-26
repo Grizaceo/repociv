@@ -16,7 +16,7 @@ from typing import Any, Callable
 from urllib.parse import quote
 
 from server import session_liveness, subagent_tracker
-from server.suvadu_tracker import Observation, SourceError
+from server.suvadu_parse import Observation, SourceError
 
 AGENT = "mcode"
 SOURCE_NAME = "mcode"

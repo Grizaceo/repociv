@@ -91,24 +91,7 @@ jobs:
         # fail on missing elements. Seed the state the bridge and the Vite
         # plugin share, pointing at the synthetic demo workspace shipped in
         # the repo (the same fixture the judge demo uses).
-        env:
-          REPOCIV_MAP_ROOT: ${{ github.workspace }}/demo-workspace
-          REPOCIV_STATE_FILE: ${{ github.workspace }}/.e2e-state.json
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const root = process.env.REPOCIV_MAP_ROOT;
-            const repos = fs.readdirSync(root, { withFileTypes: true })
-              .filter((d) => d.isDirectory() && !d.name.startsWith("."))
-              .map((d) => `${root}/${d.name}`)
-              .sort();
-            const now = new Date().toISOString();
-            fs.writeFileSync(process.env.REPOCIV_STATE_FILE, JSON.stringify({
-              version: 1,
-              activeRoot: root,
-              roots: { [root]: { selectedRepoPaths: repos, addedAt: now, lastSeen: now } },
-            }, null, 2));
-          '
+        run: node scripts/seed-demo-state.mjs demo-workspace .e2e-state.json
 
       - name: Run e2e
         env:
