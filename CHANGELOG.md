@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Limpieza
 
-- Unas 9.000 líneas menos de código sin uso, pruebas que probaban copias y documentos viejos (movidos a `docs/archive/`).
+- Unas 8.500 líneas menos de código sin uso, pruebas que probaban copias y documentos viejos (movidos a `docs/archive/`).
 - La oficina plana en 2D, que ya no se podía abrir, dejó de dibujarse por debajo de la isométrica.
 - Los umbrales de contexto de Configuración ahora sí cambian el color de las barras.
 - El panel de harness ya no marca con ✘ los que están sanos.

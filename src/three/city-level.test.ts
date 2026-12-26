@@ -9,10 +9,10 @@ import {
   getCityGroup,
   rebuildCityClusters,
   tickCities,
-  cityLevel,
   _testGetGrowth,
   _testClearGrowth,
 } from './CityCluster3D.ts';
+import { cityLevel } from './cityLevel.ts';
 import type { City, Tile, Building } from '../types.ts';
 
 function makeBuilding(id: string, state: 'building' | 'complete' = 'complete'): Building {

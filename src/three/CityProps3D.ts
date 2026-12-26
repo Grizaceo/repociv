@@ -17,7 +17,7 @@ import { type City, type Tile, tileKey } from '../types.ts';
 import { terrainElevation } from '../isoHex.ts';
 import { axialToWorld3D } from './axialToWorld3D.ts';
 import { HEX_SIZE } from '../constants.ts';
-import { cityLevel } from './CityCluster3D.ts';
+import { cityLevel } from './cityLevel.ts';
 import { familyBuildingUrl } from './familyBuildingAssets.ts';
 import {
   PROP_SURFACE_CLEARANCE,
