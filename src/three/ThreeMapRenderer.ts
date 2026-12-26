@@ -280,10 +280,6 @@ export class ThreeMapRenderer {
     return this.camera;
   }
 
-  getPicker(): HexPicker {
-    return this.picker;
-  }
-
   /** True once the terrain texture atlas loaded (golden-capture wait). */
   isAtlasReady(): boolean {
     return isTerrainAtlasReady();
@@ -330,10 +326,6 @@ export class ThreeMapRenderer {
       casters,
       receivers,
     };
-  }
-
-  getCanvasSize(): { width: number; height: number } {
-    return { width: this.width, height: this.height };
   }
 
   setActive(active: boolean): void {

@@ -116,11 +116,6 @@ export function normalizeThresholds(config: GameConfig): GameConfig {
   };
 }
 
-/** Read current config (alias used by gameplay systems). */
-export function getConfig(): GameConfig {
-  return loadConfig();
-}
-
 /** Persist config to localStorage */
 export function saveConfig(cfg: GameConfig): void {
   _cached = normalizeThresholds(cfg);

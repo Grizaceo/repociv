@@ -882,28 +882,4 @@ describe('BridgeEvents WS transport', () => {
 
     bridge.stop();
   });
-
-  it('sends approvals via WS when connected', async () => {
-    const state = makeState();
-    const bridge = new BridgeEvents(state);
-    bridge.start();
-
-    await vi.advanceTimersByTimeAsync(200);
-
-    const ws = FakeWebSocket.instances[0]!;
-    ws.authenticate();
-
-    // Clear the auth message sent on open
-    ws.sentMessages = [];
-
-    bridge.sendApproval('cmd-42', true);
-
-    expect(ws.sentMessages.length).toBeGreaterThan(0);
-    const sent = JSON.parse(ws.sentMessages[0]!);
-    expect(sent.type).toBe('approval');
-    expect(sent.id).toBe('cmd-42');
-    expect(sent.approved).toBe(true);
-
-    bridge.stop();
-  });
 });

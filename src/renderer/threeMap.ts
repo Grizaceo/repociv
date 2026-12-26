@@ -48,12 +48,10 @@ export async function ensureRendererThreeMap(r: Renderer): Promise<void> {
       if (!r.threeContainer) {
         throw new Error('#three-container not found');
       }
-      const [ThreeMapRenderer, popupMod, flashMod] = await Promise.all([
+      const [ThreeMapRenderer, flashMod] = await Promise.all([
         loadThreeMapRenderer(),
-        import('../three/TilePopup3D.ts'),
         import('../three/TileFlash3D.ts'),
       ]);
-      threeOverlays.tilePopup = popupMod;
       threeOverlays.tileFlash = flashMod;
       r.threeMap = new ThreeMapRenderer(r.threeContainer);
     })();

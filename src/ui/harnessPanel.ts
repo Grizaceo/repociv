@@ -76,7 +76,7 @@ function _render() {
       ${
         _harnesses.length === 0
           ? '<div class="hp-empty">Sin harnesses registrados</div>'
-          : _harnesses.map((h) => _harnessCard(h)).join('')
+          : _harnesses.map((h) => harnessCard(h)).join('')
       }
     </div>
   `;
@@ -90,7 +90,7 @@ function _renderOffline() {
     '<div class="hp-offline">⚠ Bridge offline — no se pudieron cargar harnesses</div>';
 }
 
-function _harnessCard(h: HarnessDescriptor): string {
+export function harnessCard(h: HarnessDescriptor): string {
   const trust = _trustLabel(h.trustLevel);
   const trustColor = _trustColor(h.trustLevel);
   const healthIcon = _healthIcon(h);
@@ -177,7 +177,7 @@ function _healthIcon(h: HarnessDescriptor): string {
   const k = h.health?.kind;
   if (k === 'static') {
     const s = h.health?.status;
-    return s === 'ok' ? '✔' : s === 'warn' ? '⚠' : '✘';
+    return s === 'healthy' ? '✔' : s === 'degraded' ? '⚠' : s === 'unhealthy' ? '✘' : '—';
   }
   if (k === 'command') return '⌘';
   if (k === 'http') return '🌐';

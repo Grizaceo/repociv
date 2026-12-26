@@ -97,16 +97,3 @@ export type WonderToRepoCivMessage =
       nodePath: string;
       nodeType: 'repo' | 'file' | 'folder';
     };
-
-// ─── Per-Wonder User Configuration ──────────────────────────────────────────
-// These are the user-facing settings. They override manifest defaults.
-
-export interface GacetaConfig {
-  showNews: boolean;
-  foreignRelationsReport: boolean;
-  autoSummaries: boolean;
-}
-
-export interface WondersConfig {
-  gaceta: GacetaConfig;
-}

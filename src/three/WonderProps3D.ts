@@ -149,10 +149,6 @@ export function getWonderPropsGroup(): Group {
   return wonderGroup;
 }
 
-export function areWonderPropsReady(): boolean {
-  return true; // procedural — a wonder can always be drawn
-}
-
 export function areWonderGlbPropsReady(): boolean {
   return wonderGlbLoadState === 'ready';
 }

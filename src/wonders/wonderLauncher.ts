@@ -121,21 +121,6 @@ export async function getWonderLaunchStatus(id: string): Promise<WonderLaunchSta
   return body as unknown as WonderLaunchStatus;
 }
 
-/** POST /api/wonders/{id}/stop. */
-export async function stopWonder(id: string): Promise<{ ok: boolean; id: string; error?: string }> {
-  const url = bridgeUrl(`/api/wonders/${encodeURIComponent(id)}/stop`);
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: bridgeHeaders({ 'Content-Type': 'application/json' }),
-    body: '{}',
-  });
-  return (await res.json().catch(() => ({ ok: false, id }))) as {
-    ok: boolean;
-    id: string;
-    error?: string;
-  };
-}
-
 export interface ConnectResult {
   ok: boolean;
   id?: string;
@@ -275,13 +260,5 @@ export function isAutoStartWondersEnabled(): boolean {
     return raw !== 'false';
   } catch {
     return true;
-  }
-}
-
-export function setAutoStartWondersEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(AUTO_START_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // localStorage unavailable (private mode, etc.) — silently ignore
   }
 }

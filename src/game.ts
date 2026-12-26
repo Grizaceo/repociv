@@ -18,8 +18,7 @@ import {
 } from './types.ts';
 import type { Axial } from './hex.ts';
 import { aStarPath, invalidatePathCache } from './pathfinding.ts';
-import { axialDistance, axialNeighbours } from './hex.ts';
-import { getConfig } from './gameConfig.ts';
+import { axialNeighbours } from './hex.ts';
 import { LocalWorldManager } from './localWorldManager.ts';
 import { MissionRegistry } from './missionLifecycle.ts';
 import { SubagentRegistry } from './subagentManager.ts';
@@ -150,9 +149,6 @@ export class GameState {
   resume() {
     this.paused = false;
     this.lastTick = performance.now();
-  }
-  pauseWorld() {
-    this.pause();
   }
 
   private loop = () => {
@@ -335,35 +331,6 @@ export class GameState {
       this.world.restAreas.push(restArea);
       this.notify();
     }
-  }
-
-  removeRestArea(restAreaId: string) {
-    const idx = this.world.restAreas.findIndex((r) => r.id === restAreaId);
-    if (idx !== -1) {
-      this.world.restAreas.splice(idx, 1);
-      this.notify();
-    }
-  }
-
-  getRestAreaNear(coord: Axial, radius = 3): import('./types').RestArea | undefined {
-    return this.world.restAreas.find((ra) => axialDistance(ra.coord, coord) <= radius);
-  }
-
-  decayUnitFatigue(unitId: string, delta: number) {
-    const unit = this.unitMap.get(unitId);
-    if (!unit) return;
-    unit.fatigue = Math.max(0, Math.min(unit.maxFatigue, unit.fatigue + delta));
-    unit.effectiveSpeed = Math.round((unit.fatigue / unit.maxFatigue) * 1000) / 1000;
-    const cfg = getConfig();
-    // Auto-warn below configurable threshold (was hardcoded at 20%)
-    if (
-      unit.fatigue <= unit.maxFatigue * cfg.fatigue.autoWarnBelow &&
-      unit.fatigue > 0 &&
-      !unit.isResting
-    ) {
-      logger.warn(`[fatigue] ${unit.name} contexto bajo (${unit.fatigue}%)`);
-    }
-    this.notify();
   }
 
   // ─── Spawn unit ────────────────────────────────────────────────────────────

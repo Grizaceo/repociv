@@ -14,7 +14,7 @@ import type { WonderManifest } from './types.ts';
 // served by GET /api/wonders) and are hydrated at runtime via loadWonders().
 // Out-of-the-box only La Gaceta (native) is active; see docs/CUSTOM_WONDERS.md
 // to connect your own.
-export const WONDER_MANIFESTS = {
+const WONDER_MANIFESTS = {
   gaceta: {
     id: 'gaceta',
     title: 'La Gaceta Imperial',
@@ -159,11 +159,6 @@ export function getWonder(id: string): WonderManifest | undefined {
   return _registry.get(id);
 }
 
-export function isWonderEnabled(id: string): boolean {
-  _ensureInit();
-  return _registry.get(id)?.defaultEnabled ?? false;
-}
-
 export function getWonderActions(id: string): WonderManifest['actions'] {
   _ensureInit();
   return _registry.get(id)?.actions ?? [];
@@ -172,10 +167,4 @@ export function getWonderActions(id: string): WonderManifest['actions'] {
 export function getWonderOptionalFeatures(id: string): WonderManifest['optionalFeatures'] {
   _ensureInit();
   return _registry.get(id)?.optionalFeatures ?? [];
-}
-
-export function isActionOptIn(id: string, actionId: string): boolean {
-  _ensureInit();
-  const action = _registry.get(id)?.actions.find((a) => a.id === actionId);
-  return action?.requiresUserOptIn ?? false;
 }

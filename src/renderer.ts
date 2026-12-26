@@ -764,19 +764,11 @@ export class Renderer {
     this.syncChromeCursor();
   }
 
-  getMapEditorMode(): boolean {
-    return this._mapEditorMode;
-  }
-
   setMapEditorTool(tool: MapEditorTool): void {
     this._mapEditorTool = tool;
     this.endMapEditorStroke();
     this.applyMapEditorTool();
     this.syncChromeCursor();
-  }
-
-  getMapEditorTool(): MapEditorTool {
-    return this._mapEditorTool;
   }
 
   setMapEditorTerrain(terrain: Terrain): void {
@@ -882,9 +874,6 @@ export class Renderer {
   toggleLocalDebugOverlay(): boolean {
     return this.localR?.toggleDebugOverlay() ?? false;
   }
-  isLocalDebugOverlay(): boolean {
-    return this.localR?.isDebugOverlay() ?? false;
-  }
 
   /** Smoothly pan the local-view camera to center on a grid coordinate. */
   animateCameraToGrid(gridX: number, gridY: number, duration = 400): void {
@@ -925,21 +914,6 @@ export class Renderer {
   // Kept for minimap wiring (main.ts uses Renderer.minimapClick)
   minimapClick(mx: number, my: number) {
     this.minimapR.click(mx, my, this.cam);
-  }
-
-  // Kept for minimap compatibility
-  drawMinimap() {
-    this.minimapR.draw(this.cam, this.canvas, this.fogEnabled);
-  }
-
-  /** Map shows up to 5 active ephemeral children per parent; rest aggregated as +N badge. */
-  _shouldDrawEphemeralOnMap(unit: Unit): boolean {
-    if (!unit.ephemeral || !unit.parentUnitId) return true;
-    const siblings = this.state
-      .getChildrenOfUnit(unit.parentUnitId)
-      .filter((c) => c.ephemeral && c.state !== 'sleeping');
-    const idx = siblings.findIndex((c) => c.id === unit.id);
-    return idx >= 0 && idx < 5;
   }
 
   updateUnitTooltip(clientX: number, clientY: number) {

@@ -168,9 +168,6 @@ export class LocalRenderer {
     this._debugOverlay = !this._debugOverlay;
     return this._debugOverlay;
   }
-  isDebugOverlay(): boolean {
-    return this._debugOverlay;
-  }
   togglePowerOverlay(): boolean {
     this._powerOverlay = !this._powerOverlay;
     return this._powerOverlay;

@@ -322,14 +322,6 @@ describe('GameState.fatigue', () => {
     expect(info!.fatigue).toBe(40);
   });
 
-  it('decayUnitFatigue changes fatigue field', () => {
-    gs.updateUnitFatigue('F1', 50, 100, false, null);
-    const before = gs.getUnitFatigue('F1')!.fatigue;
-    gs.decayUnitFatigue('F1', 10);
-    const after = gs.getUnitFatigue('F1')!.fatigue;
-    expect(after).not.toBe(before);
-  });
-
   it('setUnitResting toggles resting flag', () => {
     gs.setUnitResting('F1', true);
     expect(gs.getUnit('F1')!.isResting).toBe(true);

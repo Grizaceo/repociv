@@ -2,6 +2,8 @@
 // panels' own functions: earlier versions tested copies of them, so a broken
 // panel still passed.
 import { afterEach, describe, expect, it } from 'vitest';
+import type { HarnessDescriptor } from '../harnessRegistry.ts';
+import { harnessCard } from './harnessPanel.ts';
 import { kanbanHtml, type KanbanBoard } from './kanbanPanel.ts';
 import { setEditingId, setExpandedId, type PendingItem } from './pendingPanel/state.ts';
 import { renderItem } from './pendingPanel/templates.ts';
@@ -171,5 +173,42 @@ describe('pending panel', () => {
     const html = renderItem({ ...item, id: HOSTILE, title: HOSTILE, detail: HOSTILE });
     expect(html).not.toContain('<img');
     expect(html).toContain(`<div class="pending-detail">${SAFE}</div>`);
+  });
+});
+
+describe('harness panel', () => {
+  const harness = (over: Partial<HarnessDescriptor> = {}): HarnessDescriptor => ({
+    id: 'hermes-local',
+    label: 'Hermes',
+    kind: 'agent_runtime',
+    trustLevel: 'local_cli',
+    transport: 'cli',
+    health: { kind: 'static', status: 'healthy' },
+    recoveryModes: ['copy_command'],
+    allowedActions: [],
+    blockedActions: [],
+    ...over,
+  });
+
+  it('shows the health the registry reports', () => {
+    const icon = (health: HarnessDescriptor['health']) =>
+      /hp-health">(.+?)</.exec(harnessCard(harness({ health })))![1];
+    expect(icon({ kind: 'static', status: 'healthy' })).toBe('✔');
+    expect(icon({ kind: 'static', status: 'degraded' })).toBe('⚠');
+    expect(icon({ kind: 'static', status: 'unhealthy' })).toBe('✘');
+    expect(icon({ kind: 'static', status: 'n/a' })).toBe('—');
+    expect(icon({ kind: 'command' })).toBe('⌘');
+  });
+
+  it('offers recovery only when the harness has a way back', () => {
+    expect(harnessCard(harness())).toContain('hp-btn--recover');
+    expect(harnessCard(harness({ recoveryModes: [] }))).toContain('sin recovery');
+    expect(harnessCard(harness({ recoveryModes: ['no_recovery_available'] }))).toContain(
+      'sin recovery',
+    );
+  });
+
+  it('escapes the names', () => {
+    expect(harnessCard(harness({ id: HOSTILE, label: HOSTILE }))).not.toContain('<img');
   });
 });

@@ -126,16 +126,6 @@ export function subscribeWorkingUnits(fn: () => void): () => void {
 function notifyWorkingUnitsChanged(): void {
   for (const fn of _workingSubscribers) fn();
 }
-export function setUnitWorking(unitId: string, isWorking: boolean): void {
-  const had = workingUnits.has(unitId);
-  if (isWorking && !had) {
-    workingUnits.add(unitId);
-    notifyWorkingUnitsChanged();
-  } else if (!isWorking && had) {
-    workingUnits.delete(unitId);
-    notifyWorkingUnitsChanged();
-  }
-}
 
 // Re-sync `workingUnits` from a full game state snapshot. Call this on
 // every game-state change so the chip spinner reflects reality. The
