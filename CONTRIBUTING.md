@@ -26,8 +26,9 @@ npm run demo      # installs everything on the first run and opens sample repos
 
 ### Development
 
-`npm start` runs the bridge and Vite together, with hot reload for the UI. The
-bridge does not reload by itself. To restart only that half, run them apart:
+`REPOCIV_MODE=development npm start` runs the bridge and the UI together, with hot
+reload for the UI (plain `npm start` serves the built one). The bridge does not
+reload by itself. To restart only that half, run them apart:
 
 ```bash
 source .venv/bin/activate && python -m server.bridge   # terminal 1

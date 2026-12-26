@@ -55,7 +55,7 @@ found and lets you choose which ones to show.
 
 | Command | What it does |
 |---|---|
-| `npm start` | Starts the bridge and the UI, and checks they answer |
+| `npm start` | Starts the bridge and the UI, and checks they answer. Builds the UI first when its code changed |
 | `npm start -- --tmux` | The same, inside a tmux session you can detach from |
 | `npm stop` | Stops both |
 | `npm run health` | Says whether each part is healthy |
