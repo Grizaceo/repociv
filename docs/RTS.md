@@ -1,6 +1,6 @@
 # Capa RTS — atender muchos agentes a la vez
 
-> Rama: `claude/repociv-rts-m1` · Estado: exploración (ver `docs/SCOPE.md`).
+> Estado: en `main` desde 2026-12-26, a prueba en el uso diario (ver `docs/SCOPE.md`).
 
 ## Objetivo
 
@@ -10,8 +10,8 @@ saltar entre equipos, una cola de alertas que dice dónde mirar ahora, la cámar
 que llega ahí con una tecla, y órdenes que salen a varios agentes de una vez.
 
 La medida de éxito es una sola: **tiempo hasta atender una alerta** (mediana y
-p90). Si con la capa RTS ese número no baja durante el dogfooding, la capa no
-entra a `main`.
+p90). Si con la capa RTS ese número no baja durante el dogfooding, la capa es
+candidata a la próxima poda.
 
 ## Teclas
 
@@ -72,7 +72,10 @@ Con 2 o más agentes seleccionados aparece el HUD por agente y un campo
 segundo la envía. Cada agente recibe su propio `execute_agent` por
 `POST /commands`, con `batchId`, `batchIndex` y `batchSize` en el payload y
 `created_by: "rts_batch"`. La política del bridge decide por comando si espera
-aprobación: la capa RTS nunca aprueba nada. Las sesiones externas y los
+aprobación. La capa RTS no aprueba nada por su cuenta, pero sus órdenes son
+`execute_agent`, igual que el chat: con **Auto-aprobar comandos de chat** activado en
+Configuración (viene activado) la interfaz las aprueba sola. Desactívalo para
+revisar cada orden del lote. Las sesiones externas y los
 subagentes efímeros se omiten y se informan.
 
 `Dormir` duerme localmente a los agentes propios seleccionados, igual que la
@@ -82,8 +85,8 @@ opción del menú contextual.
 
 `window.__repocivRts.attention()` en la consola devuelve `{ n, medianMs, p90Ms }`
 de las últimas 100 alertas atendidas. El mismo número aparece al pie de la lista
-de alertas. Para comparar contra `main`, medir unos días de uso normal con la
-capa y anotar la mediana.
+de alertas. Medir unos días de uso normal y anotar la
+mediana en `docs/DOGFOODING_NOTES.md`.
 
 ## Modo práctica
 

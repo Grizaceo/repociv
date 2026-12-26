@@ -196,6 +196,19 @@ def test_file_permissions_survive_the_rewrite(home: Path, env: dict[str, str]) -
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+def test_symlinked_config_keeps_the_link(home: Path, env: dict[str, str]) -> None:
+    """Dotfiles kept in a repo: write the target, never replace the link."""
+    target = home / "dotfiles" / "claude.json"
+    target.parent.mkdir()
+    target.write_text('{"theme": "dark"}', encoding="utf-8")
+    link = home / ".claude.json"
+    link.symlink_to(target)
+    assert _do(ac.connect, "claude-code", home, env)["changed"]
+    assert link.is_symlink()
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert data["theme"] == "dark" and "repociv" in data["mcpServers"]
+
+
 def test_no_token_is_written_into_client_configs(home: Path, env: dict[str, str]) -> None:
     env = {**env, "REPOCIV_TOKEN": "s" * 40}
     for cid in ac.CLIENTS:

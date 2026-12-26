@@ -214,8 +214,12 @@ def _toml_block(entry: dict[str, Any]) -> str:
 
 # ─── Writing ─────────────────────────────────────────────────────────────────
 def _write(path: Path, content: str) -> str | None:
-    """Back up ``path`` if it exists, then replace it atomically."""
+    """Back up ``path`` if it exists, then replace it atomically.
+
+    A symlinked config (dotfiles kept in a repo) is written at its target, so
+    the link survives."""
     backup: str | None = None
+    path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = None
     if path.exists():
