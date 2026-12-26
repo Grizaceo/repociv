@@ -99,6 +99,7 @@ def test_remote_mode_combined_with_extra_origins():
 # ─── The handler itself ──────────────────────────────────────────────────────
 # The builder tests above never reach BridgeHandler._cors; a handler that
 # echoed any Origin passed the whole suite. These pin the header it sends.
+import urllib.error  # noqa: E402
 import urllib.request  # noqa: E402
 
 import pytest  # noqa: E402
@@ -137,3 +138,29 @@ def test_handler_never_echoes_other_origins(base, origin):
     for method in ("GET", "OPTIONS"):
         got = _acao(f"{base}/health", origin, method=method)
         assert got == "http://localhost:5273"
+
+
+# ─── Foreign pages against the auth-off bridge ───────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("method", "headers", "refused"),
+    [
+        ("POST", {"Origin": "https://evil.example"}, True),
+        ("POST", {"Origin": "null"}, True),
+        ("GET", {"Host": "evil.example:5274"}, True),  # DNS rebinding
+        ("POST", {"Origin": "http://localhost:5273"}, False),
+        ("POST", {}, False),
+        ("GET", {"Host": "localhost:5274"}, False),
+    ],
+)
+def test_auth_off_bridge_only_answers_local_clients(base, monkeypatch, method, headers, refused):
+    monkeypatch.setattr(bridge, "REPOCIV_TOKEN", "")
+    path, body = ("/commands", b"{}") if method == "POST" else ("/missions", None)
+    req = urllib.request.Request(base + path, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            status = resp.status
+    except urllib.error.HTTPError as err:
+        status = err.code
+    assert (status == 401) is refused

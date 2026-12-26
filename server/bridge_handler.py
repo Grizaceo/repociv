@@ -7,6 +7,7 @@ import json
 import queue
 from http.server import BaseHTTPRequestHandler
 from typing import Any
+from urllib.parse import urlsplit
 
 from server import endpoint_usage as _endpoint_usage
 from server.routes import registry as _registry
@@ -33,13 +34,29 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Vary", "Origin")
 
     def _check_token(self) -> bool:
-        """Return True if the request carries a valid token (or token is not configured)."""
+        """True for a valid token or, with no token configured, a local client."""
         if not _b.REPOCIV_TOKEN:
-            return True  # auth disabled in dev
+            return not self._from_foreign_page()
         received = self.headers.get("X-RepoCiv-Token", "")
         # Constant-time comparison to avoid a timing oracle on the token
         # (relevant when REPOCIV_REMOTE=true exposes auth over the network).
         return hmac.compare_digest(received.encode("utf-8"), _b.REPOCIV_TOKEN.encode("utf-8"))
+
+    def _from_foreign_page(self) -> bool:
+        """A web page from another site is behind this request.
+
+        CORS only hides the answer: the browser still sends a cross-site POST,
+        so with auth off any page the user visited could queue commands. A
+        rebound DNS name shows up in Host instead of Origin. With a token this
+        is moot: a page cannot set X-RepoCiv-Token without a preflight.
+        """
+        origin = self._origin()
+        if origin and origin not in _b._ALLOWED_ORIGINS:
+            return True
+        host = urlsplit(f"//{self.headers.get('Host', '')}").hostname
+        allowed = {"localhost", "127.0.0.1", "::1"}
+        allowed.update(urlsplit(o).hostname or "" for o in _b._ALLOWED_ORIGINS)
+        return host is not None and host not in allowed
 
     def _client_ip(self) -> str:
         return self.client_address[0] if self.client_address else "unknown"
