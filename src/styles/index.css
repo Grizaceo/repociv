@@ -31,7 +31,6 @@
 @import './panels/empty-states.css';
 @import './panels/error-toast.css';
 @import './panels/welcome-salute.css';
-@import './panels/payoff-overlay.css';
 @import './panels/capital-panel.css';
 @import './panels/poda-report.css';
 @import './panels/wonder-vignette.css';
@@ -252,11 +251,6 @@ body.local-view::after {
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
-}
-.map-label-capital {
-  color: #f0d060;
-  border-color: rgba(240, 208, 96, 0.55);
-  font-size: 12px;
 }
 .map-label-district {
   font-size: 9px;

@@ -430,15 +430,6 @@
   align-items: center;
   flex-wrap: wrap;
 }
-.fr-target-value {
-  color: var(--ui-accent-gold, #c8a84b);
-  font-weight: 500;
-}
-.fr-target-hint {
-  font-size: 10px;
-  color: var(--text-dim, #8a7a5a);
-  font-style: italic;
-}
 .fr-input {
   flex: 1;
   min-width: 200px;

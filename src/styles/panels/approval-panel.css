@@ -161,14 +161,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ap-payload {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--ui-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .ap-actions {
   display: flex;
   gap: 8px;
@@ -210,14 +202,6 @@
 .ap-reject:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.ap-empty {
-  text-align: center;
-  color: var(--ui-text-dim);
-  padding: 30px;
-  font-style: italic;
-  font-size: 13px;
 }
 
 /* ─── Approval badge on top bar button ─────────────────────────────────────── */
