@@ -53,8 +53,8 @@ def test_telemetry_http_routes_roundtrip(tmp_path: Path) -> None:
         )
         with urllib.request.urlopen(req, timeout=2) as resp:
             assert resp.status == 200
-            body = json.loads(resp.read().decode("utf-8"))
-            assert body["panelsOpened"]["tasks"] == 1
+            # Not the summary: it reads the whole event store, and this fires on every key.
+            assert json.loads(resp.read().decode("utf-8")) == {"ok": True}
 
         req_get = urllib.request.Request(
             f"{base}/api/telemetry/usage",

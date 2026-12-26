@@ -25,6 +25,7 @@ import {
 } from './HexWorldScene.ts';
 import { HexPicker } from './HexPicker.ts';
 import { areMountainPropsReady } from './MountainProps3D.ts';
+import { areUnitsAnimating } from './UnitMesh3D.ts';
 import { unitPropsSignature } from './UnitProps3D.ts';
 import { areResourcePropsReady } from './ResourceProps3D.ts';
 import { areForestPropsReady } from './ForestProps3D.ts';
@@ -42,6 +43,7 @@ import { SKY_TOP } from './terrainShader.ts';
 import { CAMERA_BASE_DISTANCE, CAMERA_TILT, orbitOffset } from './cameraOrbit.ts';
 
 const CAMERA_FOV = 42;
+const SHADOW_REFRESH_FRAMES = 30;
 
 export class ThreeMapRenderer {
   private container: HTMLElement;
@@ -67,6 +69,7 @@ export class ThreeMapRenderer {
   private _dirtyFrames = 0;
   private _windowFrames = 0;
   private _dirtyRatePct = 0;
+  private _frame = 0;
   // Post-processing (vignette + warm grade + bloom). null = plain render.
   private postFx: PostFX3D | null = null;
 
@@ -85,6 +88,9 @@ export class ThreeMapRenderer {
     // which reads as a soft blob, exactly the target.
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    // The sun never moves, so render() asks for a new shadow map only when a
+    // caster did.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(SKY_TOP.getHex(), 1);
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.width = '100%';
@@ -217,6 +223,14 @@ export class ThreeMapRenderer {
     }
 
     updateHexWorldScene(this.scene, state, opts, this.picker, stateDirty);
+
+    // The shadow pass redraws every city, tree and unit. Idle breathing moves a
+    // unit less than one shadow texel, so it does not count; the refresh every 30
+    // frames covers any caster that changes without touching the signature.
+    const refresh = this._frame++ % SHADOW_REFRESH_FRAMES === 0;
+    if (stateDirty || refresh || areUnitsAnimating()) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
 
     if (this.postFx) this.postFx.render();
     else this.renderer.render(this.scene, this.camera);

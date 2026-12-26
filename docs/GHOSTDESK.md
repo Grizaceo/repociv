@@ -171,8 +171,8 @@ instalado. No los prometas.
   viñeta de maravilla abierta.
 - Por `http://omarchy-1:5273` (sin TLS, host no-localhost) noVNC avisa "requires a secure
   context". Igual conecta y pinta.
-- `/wonder-proxy/*` solo existe con el servidor de desarrollo de Vite (`npm start`), no en
-  `vite preview` ni en un build estático.
+- `/wonder-proxy/*` lo sirve la interfaz de RepoCiv (`npm start`); un hosting estático de
+  `dist/` no lo tiene.
 
 ## Apagar / desinstalar
 

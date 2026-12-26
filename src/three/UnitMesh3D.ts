@@ -657,6 +657,14 @@ export function tickUnits(
   }
 }
 
+/** True while a unit walks, appears or disappears: its shadow is really moving. */
+export function areUnitsAnimating(): boolean {
+  for (const entry of unitEntries.values()) {
+    if (entry.lifeState !== 'alive' || entry.moving) return true;
+  }
+  return false;
+}
+
 export function clearUnits(): void {
   for (const entry of unitEntries.values()) {
     disposeFigurine(entry.group);

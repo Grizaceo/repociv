@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README, guía de inicio y CONTRIBUTING revisados contra una copia limpia: se quitaron pasos que fallaban (`npm run assets` no hace falta) y atajos que ya no existían.
 - La dirección por defecto de Hermes es la misma en todo el código (`localhost:8642`). Si tu gateway usa otra, ponla en `HERMES_URL`.
 
+### Rendimiento
+
+- **`npm start` sirve la interfaz ya construida** (6 archivos en vez de 181) y la reconstruye solo si cambió su código. Para editarla con recarga automática: `REPOCIV_MODE=development npm start`.
+- **El mapa recibe sus datos en menos de la mitad del tiempo.** El estado de las ciudades llega en una consulta (`/api/city-status`, que reemplaza a `/api/skill-health/:name` y `/api/session-tint/:name`), y el escaneo de repos corre git en paralelo sin frenar otras consultas.
+- **El mapa 3D redibuja las sombras solo cuando algo se mueve**, no en cada cuadro.
+- Con la app abierta, el bridge recibe menos consultas y ya no escribe en disco por cada una. Usar un atajo o abrir un panel ya no relee todo el historial de eventos.
+- Dar una orden ya no abre DuckDB: la «credibilidad» de agentes que consultaba nunca tuvo datos y valía siempre lo mismo, así que se quitó.
+
 ### Limpieza
 
 - Unas 8.500 líneas menos de código sin uso, pruebas que probaban copias y documentos viejos (movidos a `docs/archive/`).

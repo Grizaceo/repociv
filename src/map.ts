@@ -87,27 +87,15 @@ export {
 export type { ScannedRepo, MapRootInfo } from './map/repoSelection.ts';
 
 // ─── Skill & session metadata (from Hermes workspace) ───────────────────────
-async function fetchSkillHealth(repoName: string): Promise<'ok' | 'stale' | 'broken' | undefined> {
+async function fetchCityStatus(
+  names: string[],
+): Promise<Record<string, Pick<Tile, 'skillHealth' | 'sessionTint'>>> {
   try {
-    const res = await fetch(`/api/skill-health/${encodeURIComponent(repoName)}`);
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as { health: 'ok' | 'stale' | 'broken' };
-    return data.health;
+    const query = new URLSearchParams(names.map((name) => ['name', name]));
+    const res = await fetch(`/api/city-status?${query}`);
+    return res.ok ? await res.json() : {};
   } catch {
-    return undefined;
-  }
-}
-
-async function fetchSessionTint(
-  repoName: string,
-): Promise<'bright' | 'normal' | 'fog' | undefined> {
-  try {
-    const res = await fetch(`/api/session-tint/${encodeURIComponent(repoName)}`);
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as { tint: 'bright' | 'normal' | 'fog' };
-    return data.tint;
-  } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -513,19 +501,15 @@ export async function generateWorld(): Promise<World> {
     for (const path of cycle) cityCoordLookup.set(path, savedHexes.get(path)!);
   }
 
-  // Fetch subdirs + skill health + session tint in parallel
-  const [subdirsPerRepo, skillHealthPerRepo, sessionTintPerRepo] = await Promise.all([
+  const [subdirsPerRepo, cityStatus] = await Promise.all([
     Promise.all(cityRepos.map((r) => fetchSubdirs(r.path))),
-    Promise.all(cityRepos.map((r) => fetchSkillHealth(r.name))),
-    Promise.all(cityRepos.map((r) => fetchSessionTint(r.name))),
+    fetchCityStatus(cityRepos.map((r) => r.name)),
   ]);
 
   for (let i = 0; i < cityRepos.length; i++) {
     const repo = cityRepos[i]!;
     const coord = cityCoordLookup.get(repo.path) ?? cityCoords[i]!;
     const subdirs = subdirsPerRepo[i] ?? [];
-    const skillHealth = skillHealthPerRepo[i];
-    const sessionTint = sessionTintPerRepo[i];
 
     const districtCoords = spiralCoords(coord, Math.min(subdirs.length + 1, 7));
     const districts: District[] = subdirs.map((sub, j) => ({
@@ -564,8 +548,7 @@ export async function generateWorld(): Promise<World> {
       resources: { gold: repo.gold, science: repo.science, production: repo.production },
       inFog: false,
       revealed: true,
-      skillHealth,
-      sessionTint,
+      ...cityStatus[repo.name],
     });
 
     // District tiles

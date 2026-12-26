@@ -216,7 +216,7 @@ def post_telemetry_ui(body: Any, _ctx: "RouteContext") -> tuple[int, Any]:
     count = body.get("count", 1)
     if not _ut.record_ui_event(kind, name, count if isinstance(count, int) else 1):
         return 400, {"error": "invalid_telemetry_event"}
-    return 200, _ut.get_usage_summary()
+    return 200, {"ok": True}
 
 def post_subagent_cancel(body: dict[str, Any], _ctx: dict[str, Any]) -> tuple[int, Any]:
     """POST /subagents/cancel — Recall a running subagent by id."""

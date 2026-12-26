@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # ─── RepoCiv — Permanent dev startup ──────────────────────────────────────────
 # Usage:
-#   ./scripts/dev-start.sh             # start bridge + vite
+#   ./scripts/dev-start.sh             # bridge + built UI (rebuilds dist/ when sources changed)
 #   ./scripts/dev-start.sh --tmux      # start inside a named tmux session
 #   ./scripts/dev-start.sh --with-mcp  # start bridge + vite + MCP server (logs → ~/.repociv/logs/mcp.log)
-#   REPOCIV_MODE=production ./scripts/dev-start.sh
-#                                      # serve the built dist/ with `vite preview`
-#                                      # (no HMR/file watcher; builds if dist/ is missing)
+#   REPOCIV_MODE=development ./scripts/dev-start.sh
+#                                      # UI with hot reload, to work on RepoCiv itself
 #
 # Criterion (Fase 8): one command from a cold WSL restart → system ready.
 set -euo pipefail
@@ -25,7 +24,7 @@ export VITE_PORT="${VITE_PORT:-$REPOCIV_PORT}"
 # The bridge token is NOT mirrored into VITE_* any more: the UI server's
 # /bridge and /repociv-ws proxies attach it server-side (vite.config.ts), so
 # it never ships in the browser bundle.
-REPOCIV_MODE="${REPOCIV_MODE:-development}"
+REPOCIV_MODE="${REPOCIV_MODE:-production}"
 WITH_MCP=0
 for arg in "$@"; do [[ "$arg" == "--with-mcp" ]] && WITH_MCP=1; done
 CONFIG_DIR="${REPOCIV_CONFIG_DIR:-$HOME/.repociv}"
@@ -99,15 +98,15 @@ BRIDGE_PID=$!
 if [[ "$REPOCIV_MODE" == "production" ]]; then
   # Production: the built bundle, no HMR websocket, no watcher over the
   # checkout (running checks or editing files never reloads live tabs).
-  if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
-    echo "▶ dist/ ausente — construyendo (vite build)…"
+  if [[ ! -f dist/index.html || -n "$(find .env index.html package-lock.json public shared src vite.config.ts vite-plugins -newer dist/index.html -print -quit 2>/dev/null)" ]]; then
+    echo "▶ Construyendo la interfaz (solo cuando cambió el código)…"
     node_modules/.bin/vite build >> "$LOG_DIR/vite.log" 2>&1
   fi
-  echo "▶ Iniciando UI en modo producción (vite preview, puerto $REPOCIV_PORT)…"
+  echo "▶ Iniciando la interfaz (puerto $REPOCIV_PORT)…"
   node_modules/.bin/vite preview --port "$REPOCIV_PORT" --strictPort \
     >> "$LOG_DIR/vite.log" 2>&1 &
 else
-  echo "▶ Iniciando Vite dev (puerto $REPOCIV_PORT)…"
+  echo "▶ Iniciando la interfaz con recarga en vivo (puerto $REPOCIV_PORT)…"
   # Not through npm: the PID below has to be the server, or stopping it leaves it running.
   node_modules/.bin/vite \
     >> "$LOG_DIR/vite.log" 2>&1 &
@@ -167,6 +166,11 @@ if [[ "$READY" -eq 0 ]]; then
   exit 1
 fi
 echo "✔ Bridge listo."
+# The box below invites to open the UI, so it has to be listening by then.
+for _ in $(seq 1 40); do
+  curl -s -o /dev/null "http://localhost:$REPOCIV_PORT/" && break
+  sleep 0.25
+done
 
 # ─── Smoke test ───────────────────────────────────────────────────────────────
 echo "▶ Ejecutando smoke test…"

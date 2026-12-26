@@ -18,6 +18,7 @@ vi.mock('./UnitProps3D.ts', async (importOriginal) => {
 });
 
 import {
+  areUnitsAnimating,
   clearUnits,
   rebuildUnits,
   tickUnits,
@@ -136,6 +137,18 @@ describe('UnitMesh3D lifecycle — spawn', () => {
     tickUnits(2.0, 0.0);
     expect(entry.lifeState).toBe('spawning');
     expect(entry.group.scale.x).toBe(0);
+  });
+});
+
+describe('areUnitsAnimating (shadow map gate)', () => {
+  it('is true while a unit appears or disappears, false when it only breathes', () => {
+    expect(areUnitsAnimating()).toBe(false);
+    rebuildUnits([makeUnit('u1', 0, 0)], getTile);
+    expect(areUnitsAnimating()).toBe(true);
+    tickUnits(0.3, 0.3);
+    expect(areUnitsAnimating()).toBe(false);
+    rebuildUnits([], getTile);
+    expect(areUnitsAnimating()).toBe(true);
   });
 });
 
