@@ -42,7 +42,7 @@ from typing import Any, Callable
 from server import claude_sessions
 from server import cli_discovery
 from server._env_filter import redact_env_for_spawn
-from server.suvadu_tracker import Observation, SourceError
+from server.suvadu_parse import Observation, SourceError
 
 SESSION_PREFIX = "claude-live-"
 _MAX_MESSAGE_BYTES = 120 * 1024

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Protocol
 
 from server import session_liveness, session_resume
-from server.suvadu_tracker import Observation
+from server.suvadu_parse import Observation
 
 
 MAX_MESSAGE_BYTES = 120 * 1024
