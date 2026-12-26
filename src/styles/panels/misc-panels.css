@@ -266,7 +266,6 @@
 }
 .task-assign-fatigue-bar {
   height: 100%;
-  background: var(--lt-success);
   border-radius: 2px;
   transition: width 0.2s ease;
 }

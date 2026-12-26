@@ -194,7 +194,6 @@ body.local-view #rts-selection {
 }
 .rts-fatigue > div {
   height: 100%;
-  background: #5b9b5b;
 }
 .rts-batch {
   display: flex;

@@ -12,6 +12,7 @@ import type { Unit } from '../types.ts';
 import type { CommandDraft, CommandResponse } from '../commandSchema.ts';
 import { isCommandable, type RtsController } from '../rts/rtsController.ts';
 import { agentCards, alertRows, formatAttention, SEVERITY_COLOR } from '../rts/hudModel.ts';
+import { contextBarColor } from '../gameConfig.ts';
 import { registerPoll } from './pollScheduler.ts';
 import type { PracticeSession } from '../rts/practiceSession.ts';
 
@@ -255,6 +256,7 @@ export function mountRtsHud(state: GameState, rts: RtsController, deps: RtsHudDe
       const bar = el('div', 'rts-fatigue');
       const fill = el('div');
       fill.style.width = `${card.fatiguePct}%`;
+      fill.style.background = contextBarColor(card.fatiguePct / 100);
       bar.append(fill);
       bar.title = `Contexto disponible ${card.fatiguePct}%`;
       btn.append(
