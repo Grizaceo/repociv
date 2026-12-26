@@ -101,14 +101,15 @@ if [[ "$REPOCIV_MODE" == "production" ]]; then
   # checkout (running checks or editing files never reloads live tabs).
   if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
     echo "▶ dist/ ausente — construyendo (vite build)…"
-    npx --no-install vite build >> "$LOG_DIR/vite.log" 2>&1
+    node_modules/.bin/vite build >> "$LOG_DIR/vite.log" 2>&1
   fi
   echo "▶ Iniciando UI en modo producción (vite preview, puerto $REPOCIV_PORT)…"
-  npx --no-install vite preview --port "$REPOCIV_PORT" --strictPort \
+  node_modules/.bin/vite preview --port "$REPOCIV_PORT" --strictPort \
     >> "$LOG_DIR/vite.log" 2>&1 &
 else
   echo "▶ Iniciando Vite dev (puerto $REPOCIV_PORT)…"
-  npm run dev \
+  # Not through npm: the PID below has to be the server, or stopping it leaves it running.
+  node_modules/.bin/vite \
     >> "$LOG_DIR/vite.log" 2>&1 &
 fi
 VITE_PID=$!

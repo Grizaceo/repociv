@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`npm run demo`** abre el mapa con repos de ejemplo, sin Hermes, token ni `.env`, y borra su estado al salir. `npm start` instala lo que falte la primera vez.
 - `npm start` y `npm stop` solo cierran un RepoCiv de la misma carpeta. Antes cerraban cualquier programa que usara sus puertos.
+- `npm stop` detiene también la interfaz: antes podía quedar corriendo.
 - README, guía de inicio y CONTRIBUTING revisados contra una copia limpia: se quitaron pasos que fallaban (`npm run assets` no hace falta) y atajos que ya no existían.
 - La dirección por defecto de Hermes es la misma en todo el código (`localhost:8642`). Si tu gateway usa otra, ponla en `HERMES_URL`.
 
