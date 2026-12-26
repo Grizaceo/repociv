@@ -40,6 +40,9 @@ __pycache__/
 coverage/
 test-results/
 
+# Code graph (graphify); regenerate with scripts/setup-graphify.sh
+graphify-out/
+
 # Runtime data
 data/
 *.duckdb
