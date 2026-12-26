@@ -69,10 +69,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, cast
-try:
-    from .state_paths import repociv_home
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from state_paths import repociv_home  # type: ignore[no-redef]
+from .state_paths import repociv_home
 
 _logger = logging.getLogger(__name__)
 

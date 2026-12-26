@@ -1,13 +1,13 @@
 """RepoCiv — Harness Registry Python Loader Tests."""
 
 import pytest
-from harness_registry import (
+from server.harness_registry import (
     list_harnesses,
     get_harness,
     infer_harness_for_command,
     _reset_cache,
 )
-from routes.core import get_harness_by_id
+from server.routes.core import get_harness_by_id
 
 
 @pytest.fixture(autouse=True)
@@ -149,7 +149,7 @@ def test_get_harness_by_id_reexported_in_http_routes():
     # NOT routes.core directly (bridge.py:684). The other tests import from
     # routes.core, so they would still pass if the re-export were dropped —
     # but the bridge would 500 again. Pin the bridge's actual call path.
-    import http_routes as _routes
+    from server import http_routes as _routes
 
     assert callable(_routes.get_harness_by_id)
     status, body = _routes.get_harness_by_id({"harness_id": "hermes-local"})

@@ -12,10 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-try:
-    from .atomic_io import atomic_write_json
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from atomic_io import atomic_write_json  # type: ignore[no-redef]
+from .atomic_io import atomic_write_json
 
 _lock = threading.Lock()
 _stats_path: Path | None = None

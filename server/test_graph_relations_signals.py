@@ -1,12 +1,7 @@
 """Tests for _extract_repo_signals — the core scanning path in graph_relations.py."""
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-import graph_relations as gr  # noqa: E402
+from server import graph_relations as gr
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────

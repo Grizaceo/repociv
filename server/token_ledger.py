@@ -20,14 +20,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-try:
-    from .atomic_io import atomic_write_json
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from atomic_io import atomic_write_json  # type: ignore[no-redef]
-try:
-    from .state_paths import repociv_home
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from state_paths import repociv_home  # type: ignore[no-redef]
+from .atomic_io import atomic_write_json
+from .state_paths import repociv_home
 
 logger = logging.getLogger(__name__)
 
