@@ -6,6 +6,40 @@ sin curl-ear el bridge directamente.
 
 ## Instalación rápida
 
+### Conectar tu CLI agéntico (sin editar archivos a mano)
+
+La forma fácil: abre **⚙ Configuración Imperial → Conexiones — CLIs agénticos**.
+Cada CLI aparece en una fila con su estado (Conectado, Desactualizado,
+Detectado, No instalado, Config ilegible) y un solo botón. RepoCiv escribe la
+entrada `repociv` en el archivo de configuración de ese CLI, guarda antes un
+respaldo `<archivo>.repociv-bak-<fecha>` junto al original y nunca duplica la
+entrada. Reinicia el CLI para que la vea.
+
+Desde la consola hace lo mismo:
+
+```bash
+npm run connect                       # estado de todos
+npm run connect -- --client codex     # conectar uno
+npm run connect -- --all              # conectar los detectados
+npm run connect -- --client codex --disconnect
+```
+
+| CLI         | Archivo                                                 | Clave                   |
+| ----------- | ------------------------------------------------------- | ----------------------- |
+| Claude Code | `~/.claude.json`                                        | `mcpServers`            |
+| Codex CLI   | `~/.codex/config.toml` (`$CODEX_HOME`)                  | `[mcp_servers.repociv]` |
+| Gemini CLI  | `~/.gemini/settings.json`                               | `mcpServers`            |
+| opencode    | `~/.config/opencode/opencode.json` (`$XDG_CONFIG_HOME`) | `mcp`                   |
+| Cursor      | `~/.cursor/mcp.json`                                    | `mcpServers`            |
+| Copilot CLI | `~/.copilot/mcp-config.json` (`$COPILOT_HOME`)          | `mcpServers`            |
+
+La entrada solo lleva `BRIDGE_PORT`; el token nunca se copia a la
+configuración de otro programa. Si un archivo no se puede leer, RepoCiv no lo
+toca y lo muestra como "Config ilegible". Si Codex ya tiene `repociv` escrito
+en línea (`mcp_servers.repociv = {...}`), hay que quitarlo a mano una vez.
+
+### Manual
+
 ```bash
 # 1. Asegúrate de que el venv tiene las dependencias
 source .venv/bin/activate && pip install -r requirements.txt
@@ -17,7 +51,7 @@ source .venv/bin/activate && pip install -r requirements.txt
 {
   "mcpServers": {
     "repociv": {
-      "command": "python",
+      "command": "<absolute-path-to-repociv>/.venv/bin/python",
       "args": ["<absolute-path-to-repociv>/server/mcp_server.py"],
       "env": {
         "BRIDGE_PORT": "5274"
@@ -78,7 +112,7 @@ curl "http://127.0.0.1:5274/api/foreign/repo-profile?repoPath=/path/to/workspace
 ### Commands `[MUTATES]`
 | Tool | Descripción |
 |------|-------------|
-| `command_submit(type, target, ...)` | Envía un comando al bus. `risk=high` → va a approvals primero |
+| `command_submit(type, target, ...)` | Envía un comando al bus. `risk` solo puede subir el riesgo propio del tipo (nunca bajarlo); si queda high/destructive va a approvals primero |
 | `command_cancel(id)` | Cancela un comando en cola |
 
 **Types válidos:** `inspect_repo`, `read_file`, `run_tests`, `run_build`, `edit_file`, `create_branch`, `git_commit`, `delete_file`, `execute_agent`, `send_message`
@@ -100,10 +134,10 @@ curl "http://127.0.0.1:5274/api/foreign/repo-profile?repoPath=/path/to/workspace
 | Tool | Descripción |
 |------|-------------|
 | `pending_list` | Lista de tareas pendientes |
-| `pending_add(title, priority)` | **[MUTATES]** Crea tarea |
+| `pending_add(title, priority)` | **[MUTATES]** Crea tarea. `priority`: low/medium/high o baja/media/alta (se envía como BAJA/MEDIA/ALTA) |
 | `pending_resolve(id)` | **[MUTATES]** Marca como resuelta |
 | `pending_edit(id, ...)` | **[MUTATES]** Edita campos |
-| `pending_state(id, state)` | **[MUTATES]** Cambia estado |
+| `pending_state(id, state)` | **[MUTATES]** Cambia estado: registrada/en_progreso/operativo/descartada (o open/in_progress/done/discarded, o 🔵🟡🟢🔴) |
 | `pending_delete(id)` | **[MUTATES]** Elimina tarea |
 
 ### Context / Fatiga XCOM
@@ -215,8 +249,13 @@ ValueError: REPOCIV_TOKEN no configurado — mutating tools requieren token
 
 ```bash
 source .venv/bin/activate
-pytest server/test_mcp_server.py -v   # 42 tests, bridge mockeado
+pytest server/test_mcp_server.py -v   # bridge mockeado: URLs, headers, cuerpos
+pytest server/test_mcp_e2e.py -v      # bridge real: rutas, aprobaciones, piso de riesgo, stdio
 ```
+
+`test_mcp_e2e.py` levanta `python -m server.bridge` con token en puertos libres y
+también abre una sesión stdio real con `python server/mcp_server.py` (el arranque
+documentado arriba), desde una carpeta que no es la raíz del repo.
 
 ## Out of scope (alpha)
 

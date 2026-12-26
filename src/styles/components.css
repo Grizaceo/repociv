@@ -1720,3 +1720,38 @@ button:hover::after,
     height: 22px;
   }
 }
+
+/* ─── Map layer popover (button "Capas" in the minimap strip) ──────── */
+#minimap-button-strip button.active {
+  border-color: var(--ui-gold, #c8a84b);
+  color: var(--ui-text);
+}
+
+.layer-popover {
+  position: fixed;
+  right: 16px;
+  bottom: 260px;
+  z-index: 450;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 260px;
+  padding: 10px 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-deep);
+  color: var(--ui-text);
+  font-size: 12px;
+}
+
+.layer-popover[hidden] {
+  display: none;
+}
+
+.layer-popover-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}

@@ -31,7 +31,8 @@ siendo un solo usuario es **deliberada**: el alpha-test sirve precisamente
 para descubrir cuáles de esas capas aportan valor real y cuáles se
 destilan o se borran después.
 
-Versión: **v2.2.2 — 2026-10-25: aclara que el routing de modelo se calcula
+Versión: **v2.3 — 2026-12-26: entran a `main` la capa RTS y las conexiones a
+CLIs. v2.2.2 — 2026-10-25: aclara que el routing de modelo se calcula
 pero no se impone en el runner; sin cambios de alcance. v2.2.1 — 2026-10-24:
 corrección factual (el routing sigue activo). v2.2 — 2026-09-21: reconciliada
 con el código (poda auditada). Congelada en scope salvo lo autorizado abajo.**
@@ -111,6 +112,16 @@ Métricas concretas para considerar el alpha "exitoso":
   máquina de estados de persistencia/migración) y por el e2e informativo
   `e2e/render-mode-parity.spec.ts` (boot real, requiere GPU). Three.js carga
   lazy: nunca entra al bundle eager del modo 2D (chunk `vendor-three`).
+- **Capa RTS (integrada a `main` el 2026-12-26 por decisión del owner):** grupos
+  de control, cola de alertas leída del bus de eventos, salto de cámara a la
+  última alerta, pings en el minimapa, selección múltiple, órdenes en lote por
+  el flujo de aprobaciones existente y HUD por agente. Se integró **antes** de
+  tener la medición de dogfooding que se había puesto como condición: el tiempo
+  de atención (`__repocivRts.attention()`) sigue siendo la medida que decide si
+  se queda en la próxima poda. Detalle en `docs/RTS.md`.
+- **Conectar CLIs agénticos desde Configuración** (Claude Code, Codex, Gemini
+  CLI, opencode, Cursor, Copilot CLI): escribe la entrada MCP de RepoCiv en la
+  configuración de cada CLI, con respaldo. Detalle en `docs/MCP.md`.
 - Documentar lo que se aprende del uso real en `docs/implementation_plan.md`
   o en un futuro `docs/DOGFOODING_NOTES.md`.
 
@@ -131,13 +142,6 @@ Métricas concretas para considerar el alpha "exitoso":
   mínimo (read-only) que se conecte al bridge local.
 - **`feat/eventos-binarios`** o cualquier optimización de transporte
   que no sea bloqueante para el flujo diario.
-- **`claude/repociv-rts-m1`** (2026-12-12, en exploración) — capa RTS para
-  atender muchos agentes en paralelo: grupos de control, cola de alertas leída
-  del bus de eventos, salto de cámara a la última alerta, pings en el minimapa,
-  selección múltiple, órdenes en lote por el flujo de aprobaciones existente y
-  HUD por agente. Vive solo en esa rama hasta que el dogfooding muestre que
-  baja el tiempo de atención; esta nota no cambia ninguna regla de este
-  documento. Detalle en `docs/RTS.md`.
 
 ## Lo que **no** está en scope (mover a v3.0 o no hacer)
 

@@ -113,8 +113,9 @@ export function setSidePanelCleanup(v: (() => void) | null): void {
 // ═══ Unit working-state tracking (chip indicator) ═══
 // `workingUnits` mirrors the set of unitIds currently in `state === 'working'`.
 // Chat modules (agentChip) read this to show/hide the spinner next to the
-// agent name in the top tab, regardless of which tab is active. The
-// subscription in panel.ts keeps this set in sync with the game state.
+// agent name in the top tab, regardless of which tab is active.
+// `bindWorkingUnitsToGameState` (called from main.ts) keeps this set in sync
+// with the game state.
 export const workingUnits = new Set<string>();
 
 const _workingSubscribers = new Set<() => void>();
@@ -122,7 +123,7 @@ export function subscribeWorkingUnits(fn: () => void): () => void {
   _workingSubscribers.add(fn);
   return () => _workingSubscribers.delete(fn);
 }
-export function notifyWorkingUnitsChanged(): void {
+function notifyWorkingUnitsChanged(): void {
   for (const fn of _workingSubscribers) fn();
 }
 export function setUnitWorking(unitId: string, isWorking: boolean): void {
@@ -141,10 +142,10 @@ export function setUnitWorking(unitId: string, isWorking: boolean): void {
 // `subscribe` in GameState notifies on *any* mutation, so the set is
 // always close to current; using a single pass through units keeps
 // it O(n) per notify, which is fine for a Civ-scale unit count.
-export interface GameStateLike {
+interface GameStateLike {
   world: { units: Array<{ id: string; state: string }> };
 }
-export function syncWorkingUnitsFromGameState(state: GameStateLike): void {
+function syncWorkingUnitsFromGameState(state: GameStateLike): void {
   let changed = false;
   const current = new Set<string>();
   for (const unit of state.world.units) {
@@ -165,4 +166,13 @@ export function syncWorkingUnitsFromGameState(state: GameStateLike): void {
     }
   }
   if (changed) notifyWorkingUnitsChanged();
+}
+
+/** Keep `workingUnits` in sync with the game state: one pass now, then one
+ *  per state notification. Returns the unsubscribe function. */
+export function bindWorkingUnitsToGameState(
+  state: GameStateLike & { subscribe(fn: () => void): () => void },
+): () => void {
+  syncWorkingUnitsFromGameState(state);
+  return state.subscribe(() => syncWorkingUnitsFromGameState(state));
 }

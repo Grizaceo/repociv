@@ -423,3 +423,21 @@ describe('wireHotkeys — RTS layer', () => {
     }
   });
 });
+
+describe('wireHotkeys — capa de operaciones', () => {
+  it('H prende y apaga la capa ops, pero no dentro de un campo ni con Ctrl', async () => {
+    const { isLayerVisible, resetLayers } = await import('../../layers.ts');
+    resetLayers();
+    installDom();
+    wire();
+    pressKey({ key: 'h' });
+    expect(isLayerVisible('ops')).toBe(true);
+    pressKey({ key: 'h', target: new FakeInputElement() });
+    expect(isLayerVisible('ops')).toBe(true);
+    pressKey({ key: 'h', ctrlKey: true });
+    expect(isLayerVisible('ops')).toBe(true);
+    pressKey({ key: 'H' });
+    expect(isLayerVisible('ops')).toBe(false);
+    resetLayers();
+  });
+});

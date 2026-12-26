@@ -27,6 +27,7 @@
 | [`GETTING_STARTED.md`](GETTING_STARTED.md) | Tutorial paso a paso |
 | [`DOCKER.md`](DOCKER.md) | Instalación y operación con Docker |
 | [`API.md`](API.md) | Referencia completa de endpoints |
+| [`SERVER_ARCHITECTURE.md`](SERVER_ARCHITECTURE.md) | Cómo está armado el servidor Python: arranque, camino de un pedido, estado compartido y mapa de módulos |
 | [`MCP.md`](MCP.md) | MCP server — 42 tools, ejemplos |
 | [`HARNESS_HOOKS.md`](HARNESS_HOOKS.md) | Hooks de posición: tu CLI como unidad en el mapa |
 | [`REMOTE_ACCESS.md`](REMOTE_ACCESS.md) | Acceso remoto via Tailscale |

@@ -22,7 +22,7 @@ export interface RtsHudDeps {
 }
 
 /** The RTS keys, in the order a new player needs them. */
-export const CHEATSHEET: ReadonlyArray<[string, string]> = [
+const CHEATSHEET: ReadonlyArray<[string, string]> = [
   ['L', 'Ir a la última alerta sin atender'],
   ['Shift+clic', 'Sumar o quitar un agente de la selección'],
   ['Ctrl+arrastrar', 'Seleccionar con un recuadro (Ctrl+Shift suma)'],

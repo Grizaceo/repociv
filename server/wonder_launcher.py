@@ -255,8 +255,6 @@ class WonderSpec:
 # ~/.repociv/wonders/<id>.json (see _load_custom_launch_specs below).
 WONDER_LAUNCH_SPECS: dict[str, WonderSpec] = {}
 
-ALLOWED_IDS: frozenset[str] = frozenset(WONDER_LAUNCH_SPECS.keys())
-
 
 # ─── Custom launch specs (loaded after base specs are defined) ───────────────
 # This MUST run after WONDER_LAUNCH_SPECS / WonderSpec are defined, since

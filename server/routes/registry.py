@@ -24,6 +24,7 @@ from server.agent_processes import get_agent_processes
 from server.kanban_writer import post_kanban_board
 from server.agent_positions import post_agent_events
 from server.routes.pending_work import get_pending_work
+from server.routes.agent_connect import get_agent_connect, post_agent_connect
 
 # ── GET: no path params, matched by exact string ───────────────────────────────
 GET_EXACT: dict[str, Callable[..., Any]] = {
@@ -75,6 +76,7 @@ GET_EXACT: dict[str, Callable[..., Any]] = {
     "/api/repos/selected": _routes.get_selected_repos,
     "/api/repos/all-roots": _routes.get_all_roots_repos,
     "/api/pending-work": get_pending_work,
+    "/api/agent-connect": get_agent_connect,
     "/api/telemetry/usage": _routes.get_telemetry_usage,
     "/api/roundtablet/bots": _routes.get_roundtablet_bots,
 }
@@ -86,6 +88,7 @@ POST_EXACT: dict[str, Callable[..., Any]] = {
     "/api/kanban/boards": post_kanban_board,
     "/directives/record": _routes.post_directives_record,
     "/commands": _routes.post_commands,
+    "/api/agent-connect": post_agent_connect,
     "/pending/add": _routes.post_pending_add,
     "/pending/resolve": _routes.post_pending_resolve,
     "/pending/edit": _routes.post_pending_edit,

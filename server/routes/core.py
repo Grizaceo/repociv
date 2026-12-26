@@ -2,12 +2,8 @@
 from __future__ import annotations
 
 import json as _json_lib
-import logging
 import os
 import time
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -16,99 +12,17 @@ from server.routes import profile_registry as _profile_routes
 
 RouteContext = dict[str, Any]
 
-# ─── providers-live cache (avoids blocking the HTTP thread for up to 40s) ─────
-_providers_live_cache: dict | None = None
-_providers_live_ts: float = 0.0
-_PROVIDERS_CACHE_TTL = 30.0
+from server.routes.providers_live import (  # noqa: E402,F401  (re-exported; moved out of this module)
+    _auth_headers,
+    _probe_url,
+    _extract_model_ids,
+    get_providers_live,
+)
 
 def _error(status: int, error: str, cause: str, hint: str) -> tuple[int, dict]:
     """Return a structured error envelope: {error, cause, hint}."""
     return status, {"error": error, "cause": cause, "hint": hint}
 
-def _auth_headers(provider: str) -> dict[str, str]:
-    """Return Authorization header for a given provider, if API key is set.
-
-    Slugs are the canonical Hermes names; legacy aliases (``openai``,
-    ``nvidia-nim``) are kept as fallbacks for persisted selections from
-    pre-v2.1 RepoCiv state. See execplan/provider-model-parity-with-hermes-tui.md §A.6.
-    """
-    env_keys = {
-        "ollama-cloud": "OLLAMA_API_KEY",
-        "openrouter": "OPENROUTER_API_KEY",
-        # Canonical Hermes slugs:
-        "openai-api": "OPENAI_API_KEY",
-        "nvidia": "NVIDIA_API_KEY",
-        # Legacy aliases (RepoCiv static registry used these pre-v2.1):
-        "openai": "OPENAI_API_KEY",
-        "nvidia-nim": "NVIDIA_API_KEY",
-        "anthropic": "ANTHROPIC_API_KEY",
-        "deepseek": "DEEPSEEK_API_KEY",
-        "xai": "XAI_API_KEY",
-    }
-    key = env_keys.get(provider)
-    if key:
-        token = os.environ.get(key, "")
-        if token:
-            # OpenRouter and xAI use Bearer; OpenAI/Anthropic use Bearer; Ollama uses header
-            if provider == "ollama-cloud":
-                return {"Authorization": f"Bearer {token}"}
-            return {"Authorization": f"Bearer {token}"}
-    return {}
-
-def _probe_url(url: str, method: str = "GET", headers: dict | None = None, timeout: int = 5) -> list[str]:
-    """Attempt HTTP request; return list of model IDs or empty on failure."""
-    try:
-        h: dict[str, str] = headers or {}
-        req = urllib.request.Request(url, headers=h, method=method)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = _json_lib.loads(resp.read())
-            # Normalise various provider response shapes into a flat list of model ID strings
-            return _extract_model_ids(data, url)
-    except Exception:
-        return []
-
-def _extract_model_ids(data: Any, url: str) -> list[str]:
-    """Extract model ID strings from various API response shapes."""
-    ids: list[str] = []
-
-    # OpenAI / Anthropic / DeepSeek / xAI / NVIDIA — { "data": [{ "id": "..." }] }
-    if isinstance(data, dict):
-        raw = data.get("data")
-        if isinstance(raw, list):
-            for m in raw:
-                mid = m.get("id") if isinstance(m, dict) else None
-                if mid:
-                    ids.append(str(mid))
-            if ids:
-                return ids
-
-        # OpenRouter — { "data": [{ "id": "..." }] }  (same shape, already handled)
-        # Ollama tags — { "models": [{ "name": "..." }] }
-        if "models" in data and isinstance(data["models"], list):
-            for m in data["models"]:
-                name = m.get("name") if isinstance(m, dict) else None
-                if name:
-                    ids.append(str(name))
-            if ids:
-                return ids
-
-        # NVIDIA NIM — { "models": [{"model_id": "..." }] }
-        if "models" in data and isinstance(data["models"], list):
-            for m in data["models"]:
-                mid = m.get("model_id") if isinstance(m, dict) else None
-                if mid:
-                    ids.append(str(mid))
-            if ids:
-                return ids
-
-    # Fallback: if data itself is a list
-    if isinstance(data, list):
-        for m in data:
-            mid = m.get("id") if isinstance(m, dict) else None
-            if mid:
-                ids.append(str(mid))
-
-    return ids
 
 # Module-level indirection (R05) so tests can stub the diagnostic source.
 _build_identity = None
@@ -775,149 +689,6 @@ def get_roster_asset(ctx: "RouteContext") -> tuple[int, Any]:
     return 404, {"error": "unknown asset"}
 
 
-def get_providers_live(ctx: "RouteContext") -> tuple[int, Any]:
-    """Fetch live model reachability from each provider's own API.
-
-    Probes are run in parallel (ThreadPoolExecutor) and the result is cached
-    for 30 s to avoid blocking the HTTP handler on every call.
-    """
-    global _providers_live_cache, _providers_live_ts
-
-    now = time.time()
-    if _providers_live_cache and now - _providers_live_ts < _PROVIDERS_CACHE_TTL:
-        return 200, _providers_live_cache
-
-    # ── 1. Resolve Hermes base URL ──
-    hermes_url_raw = os.environ.get("HERMES_URL", "http://localhost:8642/v1")
-    for suffix in ("/v1/chat/completions", "/v1/completions", "/v1", ""):
-        if hermes_url_raw.endswith(suffix):
-            hermes_url = hermes_url_raw[: -len(suffix)] if suffix else hermes_url_raw
-            break
-    else:
-        hermes_url = hermes_url_raw
-
-    hermes_headers: dict[str, str] = {}
-    hermes_key = os.environ.get("HERMES_KEY", "")
-    if hermes_key:
-        hermes_headers["Authorization"] = f"Bearer {hermes_key}"
-
-    # ── 2. Build probe map: all providers + hermes in one pass ──
-    # Canonical Hermes slugs (post-v2.1); legacy aliases removed from the
-    # probe set so a probe result for a slug is keyed by the canonical name
-    # the new builder emits. Legacy aliases still resolve to env keys via
-    # `_auth_headers` (above) for backward compat with persisted state.
-    _PROVIDER_MODEL_ENDPOINTS = {
-        "ollama-cloud": "https://api.ollama.com/v1/models",
-        "openrouter":   "https://openrouter.ai/api/v1/models",
-        "openai-api":   "https://api.openai.com/v1/models",
-        "anthropic":    "https://api.anthropic.com/v1/models",
-        "deepseek":     "https://api.deepseek.com/v1/models",
-        "xai":          "https://api.x.ai/v1/models",
-        "nvidia":       "https://integrate.api.nvidia.com/v1/models",
-    }
-    # Auto-extend from any provider declared in ~/.hermes/config.yaml with
-    # a base_url ending in /v1 — that gives live probe for user-added
-    # custom endpoints (and any future plugin provider). No-op if the
-    # YAML doesn't expose a base_url for that provider.
-    try:
-        from server.provider_registry import _read_hermes_yaml
-        _yaml_providers = (_read_hermes_yaml() or {}).get("providers", {}) or {}
-        for _pid, _pcfg in _yaml_providers.items():
-            if _pid in _PROVIDER_MODEL_ENDPOINTS:
-                continue
-            base = str((_pcfg or {}).get("base_url", "")).rstrip("/")
-            if base.endswith("/v1"):
-                _PROVIDER_MODEL_ENDPOINTS[_pid] = base + "/models"
-    except Exception:
-        logging.exception("[/providers/live] failed to extend endpoints from YAML")
-
-    to_probe: dict[str, tuple[str, dict[str, str]]] = {
-        "__hermes__": (f"{hermes_url}/v1/models", hermes_headers),
-    }
-    for pid, ep_url in _PROVIDER_MODEL_ENDPOINTS.items():
-        to_probe[pid] = (ep_url, _auth_headers(pid))
-
-    # ── 3. Run all probes in parallel — max wall-clock ≈ 6 s ──
-    probe_results: dict[str, list[str]] = {}
-    with ThreadPoolExecutor(max_workers=len(to_probe)) as pool:
-        futures = {
-            pool.submit(_probe_url, url, "GET", headers): pid
-            for pid, (url, headers) in to_probe.items()
-        }
-        for future in as_completed(futures, timeout=6):
-            pid = futures[future]
-            try:
-                probe_results[pid] = future.result()
-            except Exception:
-                probe_results[pid] = []
-
-    hermes_models: set[str] = set(probe_results.pop("__hermes__", []))
-    hermes_reachable = len(hermes_models) > 0
-    provider_live = probe_results
-
-    # ── 4. Merge with static provider registry ──
-    from server.provider_registry import _get_chat_config, _hermes_models_payload
-    chat_cfg = _get_chat_config()
-    static_providers = {p["id"]: p for p in chat_cfg["providers"]}
-
-    # Use Hermes' own model inventory as the source of truth for reachability.
-    # The gateway /v1/models endpoint only returns the *active* model (usually
-    # one), so the previous `hermes_models` fallback marked everything else as
-    # unreachable even when Hermes can route to it. `build_models_payload` is
-    # the same data Hermes' GUI pickers consume, so any model that appears
-    # there is reachable by definition (Hermes is the actual inference path).
-    #
-    # Layered reachability:
-    #   1. The provider's own live probe (if we have a URL for it)
-    #   2. The active model list from the Hermes gateway
-    #   3. The full Hermes model inventory (parity layer — covers all 44
-    #      providers in build_models_payload, including ones without a probe)
-    hermes_inventory: set[str] = set()
-    try:
-        payload = _hermes_models_payload() or {}
-        for row in payload.get("providers", []) or []:
-            for mid in row.get("models") or []:
-                if mid:
-                    hermes_inventory.add(mid)
-    except Exception:
-        logging.exception("[/providers/live] _hermes_models_payload failed")
-
-    providers_out = []
-    for pid, p in static_providers.items():
-        live_ids = provider_live.get(pid, [])
-        reachable_set = set(live_ids) | hermes_models | hermes_inventory
-
-        models = []
-        for m in p.get("models", []):
-            mid = m.get("id", "")
-            models.append({**m, "reachable": mid in reachable_set})
-
-        known_ids = {m["id"] for m in models}
-        for mid in live_ids:
-            if mid not in known_ids:
-                models.append({"id": mid, "name": mid, "harnesses": ["hermes", "openclaw"], "reachable": True})
-
-        providers_out.append({
-            "id": pid,
-            "name": p["name"],
-            "available": p["available"],
-            "configured": p.get("configured", False),
-            "defaultModel": p["defaultModel"],
-            "models": models,
-            "env": p.get("env", ""),
-            "hermesReachable": hermes_reachable,
-            "liveModelCount": len(live_ids),
-        })
-
-    response: dict = {
-        "defaultProvider": chat_cfg["defaultProvider"],
-        "hermesReachable": hermes_reachable,
-        "hermesBaseUrl": hermes_url,
-        "providers": providers_out,
-    }
-    _providers_live_cache = response
-    _providers_live_ts = time.time()
-    return 200, response
 
 def get_log(ctx: "RouteContext") -> tuple[int, Any]:
     from server.bridge import _es
@@ -1007,206 +778,19 @@ def get_ws_info(ctx: "RouteContext") -> tuple[int, Any]:
         "authRequired": bool(os.environ.get("REPOCIV_TOKEN", "")),
     }
 
-def post_directives_record(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.bridge import _ds
-    command_id = str(body.get("commandId", ""))
-    gesture = str(body.get("gesture", ""))
-    agent_id = str(body.get("agentId", "MAIN"))
-    cmd_type = str(body.get("cmdType", ""))
-    target = str(body.get("target", ""))
-    extra_ctx: dict[str, Any] = {}
-    for k in ("repoType", "testStatus", "lastCmdType"):
-        if body.get(k):
-            extra_ctx[k] = str(body[k])
-    if body.get("gameTick") is not None:
-        extra_ctx["gameTick"] = int(body["gameTick"])
-    if command_id and gesture and cmd_type:
-        _ds.record_gesture(command_id, gesture, agent_id, cmd_type, target,
-                           extra_ctx if extra_ctx else None)
-    return 200, {"ok": True}
-
-
-def _validate_command_target(cmd: Any) -> str | None:
-    if cmd.type != "execute_agent":
-        return None
-    from server import agent_runner as _runner
-    from server import repo_roots_state as _rrs
-
-    payload = cmd.payload
-    harness = str(payload.get("harness") or "").strip().lower()
-    city = str(payload.get("city") or cmd.target).strip()
-    has_requested_city = bool(str(payload.get("city") or "").strip())
-    raw_repo = str(payload.get("repoPath") or "").strip()
-    if not raw_repo:
-        selected = _rrs.resolve_selected_repo(city)
-        if selected is not None:
-            # The browser supplies only a city id. Keep the canonical filesystem
-            # path server-side after validating it against the selected roots.
-            payload["repoPath"] = selected
-        elif has_requested_city:
-            return "city must reference a selected RepoCiv repository"
-        # Chat/hermes path: legacy callers without a requested city may talk
-        # without a registered repoPath. CLI harnesses still require one.
-        elif harness in {"", "auto", "hermes"}:
-            return None
-        else:
-            return "execute_agent requires repoPath for non-MAIN or CLI harnesses"
-    else:
-        selected = _rrs.resolve_selected_repo(city, raw_repo)
-        if selected is None:
-            return "repoPath must reference a selected RepoCiv repository"
-        payload["repoPath"] = selected
-    file_path = str(payload.get("filePath") or "").strip()
-    if file_path:
-        try:
-            _runner.resolve_absolute_file_path(selected, file_path)
-        except ValueError as exc:
-            return str(exc)
-    return None
-
-
-def post_commands(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.bridge import _handle_command, _agent_rate_limiter, _endpoint_rate_limiter
-    from server.command_schema import validate_command, CommandValidationError
-    try:
-        cmd = validate_command(body)
-    except CommandValidationError as e:
-        return 400, {"error": str(e)}
-    target_error = _validate_command_target(cmd)
-    if target_error:
-        return 403, {"error": target_error}
-    # Fase 1 / audit 1.2: per-endpoint cap (10/min). Defense in depth on
-    # top of the per-IP limit in do_POST — stops bursts of agent spawns
-    # from any number of callers.
-    if not _endpoint_rate_limiter.check_and_consume("post_commands"):
-        return 429, {"error": "rate_limit", "endpoint": "post_commands"}
-    agent_type = str(cmd.payload.get("unit") or body.get("agentType") or "MAIN")
-    if not _agent_rate_limiter.check_and_consume(agent_type):
-        return 429, {"error": "rate_limit", "agent": agent_type}
-    result = _handle_command(cmd)
-    return 200, result
-
-def post_pending_add(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.pending_local import add_local_task
-    title = str(body.get("title", "")).strip()
-    priority = str(body.get("priority", "MEDIA")).upper()
-    detail = str(body.get("detail", "")).strip()
-    if priority not in ("ALTA", "MEDIA", "BAJA"):
-        priority = "MEDIA"
-    if not title:
-        return 400, {"error": "title is required"}
-    new_id = add_local_task(title, priority, detail)
-    if new_id is None:
-        return 409, {"error": "write error"}
-    return 200, {"ok": True, "id": new_id, "title": title, "priority": priority, "source": "local"}
-
-def post_pending_resolve(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.pending_local import is_local_id, resolve_local_task
-    from server.pending_tracker import resolve_pending_task
-    item_id = str(body.get("id", "")).strip()
-    if not item_id:
-        return 400, {"error": "id is required"}
-    ok = resolve_local_task(item_id) if is_local_id(item_id) else resolve_pending_task(item_id)
-    if not ok:
-        return 404, {"error": "item not found"}
-    return 200, {"ok": True, "id": item_id}
-
-def post_pending_edit(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.pending_local import is_local_id, edit_local_task
-    from server.pending_tracker import edit_pending_task
-    item_id = str(body.get("id", "")).strip()
-    title = body.get("title")
-    priority = body.get("priority")
-    detail = body.get("detail")
-    if not item_id:
-        return 400, {"error": "id is required"}
-    if is_local_id(item_id):
-        ok = edit_local_task(
-            item_id,
-            title=str(title).strip() if title else None,
-            priority=str(priority).upper().strip() if priority else None,
-            detail=str(detail) if detail else None,
-        )
-    else:
-        ok = edit_pending_task(
-            item_id,
-            title=str(title).strip() if title else None,
-            priority=str(priority).upper().strip() if priority else None,
-            detail=str(detail) if detail else None,
-        )
-    if not ok:
-        return 404, {"error": "item not found"}
-    return 200, {"ok": True, "id": item_id}
-
-def post_pending_delete(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.pending_local import is_local_id, delete_local_task
-    from server.pending_tracker import delete_pending_task
-    item_id = str(body.get("id", "")).strip()
-    if not item_id:
-        return 400, {"error": "id is required"}
-    ok = delete_local_task(item_id) if is_local_id(item_id) else delete_pending_task(item_id)
-    if not ok:
-        return 404, {"error": "item not found"}
-    return 200, {"ok": True, "id": item_id}
-
-def post_pending_state(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
-    from server.pending_local import is_local_id, change_local_state
-    from server.pending_tracker import change_pending_state
-    item_id = str(body.get("id", "")).strip()
-    new_state = str(body.get("state", "")).strip()
-    if not item_id or not new_state:
-        return 400, {"error": "id and state are required"}
-    ok = change_local_state(item_id, new_state) if is_local_id(item_id) else change_pending_state(item_id, new_state)
-    if not ok:
-        return 404, {"error": "item not found or invalid state"}
-    return 200, {"ok": True, "id": item_id, "state": new_state}
-
-def _validate_unit_id(raw: Any) -> str | None:
-    """Return sanitized unit_id (uppercase, alphanumeric + dash/underscore, 1–32 chars)
-    or None if the value is invalid. Guards against path-traversal attacks.
-
-    When the input is empty, defaults to "MAIN" — the user's first unit slot,
-    which is configured during onboarding (harness selection).
-    """
-    import re
-    uid = str(raw or "").strip().upper()
-    if not uid:
-        return "MAIN"
-    if re.fullmatch(r"[A-Z0-9_-]{1,32}", uid):
-        return uid
-    return None
-
-def post_session_reset(body: dict[str, Any], _ctx: dict[str, Any]) -> tuple[int, Any]:
-    """POST /session/reset — delete session files and return a new session nonce.
-
-    Body: { "unit": "<unit_id>" }
-    Response: { "ok": True, "newSessionId": "repociv-<unit_id>-<timestamp>" }
-    """
-    from server import sessions as _sessions
-    unit_id = _validate_unit_id(body.get("unit", "MAIN"))
-    if unit_id is None:
-        return 400, {"error": "Invalid unit_id — must be alphanumeric/dash/underscore, max 32 chars"}
-    new_sid = _sessions.reset(unit_id)
-    return 200, {"ok": True, "newSessionId": new_sid, "unit": unit_id}
-
-def post_model_override(body: dict[str, Any], _ctx: dict[str, Any]) -> tuple[int, Any]:
-    """POST /model/override — set per-unit provider/model override (in-memory).
-
-    Body: { "unit": "<unit_id>", "provider": "<provider_id>", "model": "<model_id>" }
-    Persists until bridge restart or another /model/override call for the same unit.
-    Note: override applies to the Hermes harness only; other harnesses use their
-    own model-selection logic.
-    """
-    from server import agent_runner as _ar
-    unit_id = _validate_unit_id(body.get("unit", "MAIN"))
-    if unit_id is None:
-        return 400, {"error": "Invalid unit_id — must be alphanumeric/dash/underscore, max 32 chars"}
-    provider = str(body.get("provider", "")).strip()
-    model = str(body.get("model", "")).strip()
-    if not provider or not model:
-        return 400, {"error": "Both 'provider' and 'model' are required"}
-    _ar.set_model_override(unit_id, provider, model)
-    return 200, {"ok": True, "unit": unit_id, "provider": provider, "model": model}
+from server.routes.commands import (  # noqa: E402,F401  (re-exported; moved out of this module)
+    post_directives_record,
+    _validate_command_target,
+    post_commands,
+    post_pending_add,
+    post_pending_resolve,
+    post_pending_edit,
+    post_pending_delete,
+    post_pending_state,
+    _validate_unit_id,
+    post_session_reset,
+    post_model_override,
+)
 
 
 # ─── Hermes status (Fase 1 / audit 1.1) ──────────────────────────────────────

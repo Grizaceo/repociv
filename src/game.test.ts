@@ -370,17 +370,33 @@ describe('GameState.selectUnit', () => {
 });
 
 describe('GameState.pause / resume', () => {
-  it('pause and resume toggle paused state without crashing', () => {
-    // game.ts uses requestAnimationFrame when start() is called — mock it
+  it('pause stops unit updates and resume brings them back', () => {
+    let frame: FrameRequestCallback | null = null;
+    let now = 0;
     vi.stubGlobal(
       'requestAnimationFrame',
-      vi.fn(() => 1),
+      vi.fn((cb: FrameRequestCallback) => {
+        frame = cb;
+        return 1;
+      }),
     );
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
-    vi.stubGlobal('performance', { now: vi.fn(() => 0) });
+    vi.stubGlobal('performance', { now: vi.fn(() => now) });
     const gs = new GameState(makeWorld());
+    const update = vi.spyOn(gs as unknown as { updateUnits: (dt: number) => void }, 'updateUnits');
+    const step = () => {
+      now += 1000;
+      frame!(now);
+    };
     gs.start();
+    step();
+    expect(update).toHaveBeenCalledTimes(1);
     gs.pause();
+    step();
+    expect(update).toHaveBeenCalledTimes(1);
+    gs.resume();
+    step();
+    expect(update).toHaveBeenCalledTimes(2);
     gs.stop();
     vi.unstubAllGlobals();
   });

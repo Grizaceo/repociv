@@ -48,7 +48,7 @@ describe('formatTimestamp', () => {
 
   it('formats epoch 0 without crashing', () => {
     const result = formatTimestamp(0);
-    expect(result).toBeTruthy();
+    expect(result).toMatch(/^\d{2}:\d{2}:\d{2}$/);
   });
 });
 

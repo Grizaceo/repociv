@@ -6,7 +6,7 @@
 import type { Unit } from '../types.ts';
 import type { AlertSeverity, AttentionStats, RtsAlert } from './alertQueue.ts';
 
-export const STATE_LABEL: Record<Unit['state'], string> = {
+const STATE_LABEL: Record<Unit['state'], string> = {
   idle: 'En reposo',
   moving: 'En camino',
   working: 'Trabajando',

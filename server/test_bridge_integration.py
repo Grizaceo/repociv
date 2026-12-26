@@ -271,13 +271,15 @@ def test_health_reports_mcp_liveness_after_tagged_request():
         server.server_close()
 
 
-def test_events_endpoint_serves_history_as_json():
+def test_events_endpoint_serves_history_as_json(monkeypatch, tmp_path):
+    monkeypatch.setattr(bridge._es, "_store_path", tmp_path / "events.jsonl")
+    bridge._es.record_queued("evt-history-1")
     server, base = _start_test_server()
     try:
         req = urllib.request.Request(f"{base}/events", headers=_auth_headers())
         with urllib.request.urlopen(req, timeout=2) as resp:
             data = json.loads(resp.read().decode())
-        assert isinstance(data, list)
+        assert [e["type"] for e in data if e.get("commandId") == "evt-history-1"] == ["CommandQueued"]
     finally:
         server.shutdown()
         server.server_close()

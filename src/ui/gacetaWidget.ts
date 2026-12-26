@@ -9,7 +9,6 @@ import {
   removeNewsSource,
   type NewsSource,
 } from '../bridge.ts';
-import { openForeignRelationsPanel } from './foreignRelationsPanel.ts';
 import { escapeHtml } from './escapeHtml.ts';
 import { isPickerOpen } from './chat/slashPicker.ts';
 import { isCommandPaletteOpen } from './commandPalette.ts';
@@ -486,11 +485,11 @@ function _openForeignReport(): void {
     document.body.appendChild(panelContainer);
   }
 
-  openForeignRelationsPanel(
-    panelContainer,
-    articles,
-    _selectedCityId ?? undefined,
-    _selectedRepoPath ?? undefined,
+  const container = panelContainer;
+  const cityId = _selectedCityId ?? undefined;
+  const repoPath = _selectedRepoPath ?? undefined;
+  void import('./foreignRelationsPanel.ts').then((m) =>
+    m.openForeignRelationsPanel(container, articles, cityId, repoPath),
   );
 }
 

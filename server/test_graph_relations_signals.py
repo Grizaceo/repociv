@@ -109,7 +109,7 @@ def test_extract_signals_readme_links(tmp_path):
         "# Title\n\nSee [related](https://example.com) for more.\n"
     )
     result = gr._extract_repo_signals(tmp_path)
-    assert isinstance(result["markdownLinks"], list)
+    assert {"text": "related", "url": "https://example.com"} in result["markdownLinks"]
 
 
 # ─── Mtime cache helpers ──────────────────────────────────────────────────────

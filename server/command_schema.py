@@ -48,6 +48,7 @@ CommandStatus = Literal[
 ]
 
 # ─── Risk table: default risk per command type ────────────────────────────────
+_RISK_ORDER: tuple[str, ...] = ("low", "medium", "high", "destructive")
 COMMAND_RISK: dict[str, Risk] = {
     "inspect_repo":   "low",
     "read_file":      "low",
@@ -146,12 +147,16 @@ def validate_command(data: dict[str, Any]) -> Command:
     if len(payload) > _MAX_PAYLOAD_KEYS:
         raise CommandValidationError(f"payload has too many keys (max {_MAX_PAYLOAD_KEYS})")
 
+    # The server's table is a floor: a client may tag a command riskier than
+    # its type (the risk floor in policy.decide then asks for approval), but
+    # never safer. Otherwise {"type": "git_commit", "risk": "low"} reached the
+    # policy, the approval card and the YAML overlay tagged "low".
     default_risk: Risk = COMMAND_RISK.get(cmd_type, "medium")  # unknown types default medium
     supplied_risk = data.get("risk")
-    if isinstance(supplied_risk, str) and supplied_risk in ("low", "medium", "high", "destructive"):
-        risk: Risk = supplied_risk  # type: ignore[assignment]
-    else:
-        risk = default_risk
+    risk: Risk = default_risk
+    if isinstance(supplied_risk, str) and supplied_risk in _RISK_ORDER:
+        if _RISK_ORDER.index(supplied_risk) > _RISK_ORDER.index(default_risk):
+            risk = supplied_risk  # type: ignore[assignment]
     created_by = str(data.get("created_by", "user"))[:64]
 
     # Harness selection: top-level field or nested inside payload

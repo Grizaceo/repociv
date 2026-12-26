@@ -387,6 +387,33 @@ const TERRAIN_SIGNATURE_CODES: Record<Terrain, number> = {
  * see the Phase-2 audit. It does not include animTime or render options;
  * those are appended at the call site in ThreeMapRenderer.render.
  */
+/** Two independent 32-bit lanes (FNV-1a and a murmur-style mix): a change slipping
+ *  past both at once is a ~1 in 2^64 event. One shared instance: no garbage per frame. */
+class SignatureHash {
+  a = 0;
+  b = 0;
+  reset(): void {
+    this.a = 0x811c9dc5;
+    this.b = 0x9747b28c;
+  }
+  num(n: number): void {
+    const v = n | 0;
+    this.a = Math.imul(this.a ^ v, 0x01000193);
+    const k = Math.imul(v, 0x5bd1e995);
+    this.b = Math.imul(this.b ^ (k ^ (k >>> 24)), 0x5bd1e995) ^ (this.b >>> 13);
+  }
+  str(s: string): void {
+    for (let i = 0; i < s.length; i++) this.num(s.charCodeAt(i));
+    // Terminator: "ab"+"c" and "a"+"bc" must not hash alike.
+    this.num(-1);
+  }
+  digest(): string {
+    return `${(this.a >>> 0).toString(36)}.${(this.b >>> 0).toString(36)}`;
+  }
+}
+const sigHash = new SignatureHash();
+const SKILL_HEALTH_CODE: Record<string, number> = { ok: 1, stale: 2, broken: 3 };
+
 export function computeWorldSignature(state: GameState): string {
   const tiles = state.world.tiles;
   const cities = state.world.cities;
@@ -405,42 +432,46 @@ export function computeWorldSignature(state: GameState): string {
       0x01000193,
     );
   }
-  return [
-    tiles.size,
-    revealed,
-    fogged,
-    terrainHash,
-    cities.length,
-    units.length,
-    // Include wonder districts so connecting/disconnecting a wonder at runtime
-    // (which replaces a territory tile in place — tiles.size unchanged) still
-    // flips the dirty flag and rebuilds the wonder props.
-    cities
-      .map((c) => {
-        const tile = tiles.get(tileKey(c.coord));
-        const failed = c.buildings?.some((b) => b.state === 'failed') ? 1 : 0;
-        const wonders = (c.districts ?? [])
-          .filter((d) => d.type === 'wonder')
-          .map((d) => d.wonderType)
-          .join(',');
-        // Effective colour (nation colour wins) — a flag change has to flip the
-        // dirty flag so the territory tint and borders rebuild.
-        const color = territoryColorFor(c)
-          .map((v) => v.toFixed(3))
-          .join(',');
-        // A moved city can keep its terrain and territory size: only its
-        // coordinate tells the scene to rebuild.
-        return `${c.id}:${c.name}:${c.coord.q},${c.coord.r}:${c.territory.length}:${tile?.skillHealth ?? ''}:${failed}:${wonders}:${color}`;
-      })
-      .join('|'),
-    units
-      .map(
-        (u) =>
-          `${u.id}:${u.type}:${u.coord.q},${u.coord.r}:${u.state}:${u.path.length}:${u.pathIndex ?? 0}`,
-      )
-      .join('|'),
-    state.selectedUnit?.id ?? '',
-  ].join('#');
+  // Cities and units used to be joined into one long string every frame (a
+  // few hundred kB of garbage per second on a big map). The same fields now
+  // feed a hash, so the dirty check reacts to exactly the same changes.
+  const h = sigHash;
+  h.reset();
+  for (const c of cities) {
+    h.str(c.id);
+    h.str(c.name);
+    h.num(c.coord.q);
+    h.num(c.coord.r);
+    h.num(c.territory.length);
+    const tile = tiles.get(tileKey(c.coord));
+    h.num(tile?.skillHealth ? (SKILL_HEALTH_CODE[tile.skillHealth] ?? 9) : 0);
+    // A failed process flips the city's look.
+    h.num(c.buildings?.some((b) => b.state === 'failed') ? 1 : 0);
+    // Wonder districts: connecting/disconnecting a wonder replaces a territory
+    // tile in place (tiles.size unchanged) and must still rebuild its props.
+    for (const d of c.districts ?? []) {
+      if (d.type === 'wonder') h.str(d.wonderType ?? '');
+    }
+    h.num(-2);
+    // Effective colour (nation colour wins): a flag change rebuilds the
+    // territory tint and borders. Same 3-decimal precision as before.
+    const color = territoryColorFor(c);
+    h.num(Math.round(color[0] * 1000));
+    h.num(Math.round(color[1] * 1000));
+    h.num(Math.round(color[2] * 1000));
+  }
+  h.num(-3);
+  for (const u of units) {
+    h.str(u.id);
+    h.str(u.type);
+    h.num(u.coord.q);
+    h.num(u.coord.r);
+    h.str(u.state);
+    h.num(u.path.length);
+    h.num(u.pathIndex ?? 0);
+  }
+  h.str(state.selectedUnit?.id ?? '');
+  return `${tiles.size}#${revealed}#${fogged}#${terrainHash}#${cities.length}#${units.length}#${h.digest()}`;
 }
 
 export type { HexSceneRenderOptions };

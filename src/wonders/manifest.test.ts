@@ -154,6 +154,25 @@ describe('wonder manifest registry', () => {
       await loadWonders();
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    // Boot asks early (to overlap the loading screen) and again before building
+    // the map: both callers share one request.
+    it('shares one request between callers that ask while it is in flight', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const fetchMock = vi.fn(async () => {
+        await gate;
+        return { ok: true, json: async () => fakeBackendManifests() };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const { loadWonders, getWonder } = await import('./manifest.ts');
+      const first = loadWonders();
+      const second = loadWonders();
+      release();
+      await Promise.all([first, second]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(getWonder('mi-servicio')).toBeDefined();
+    });
   });
 
   describe('getWonder', () => {

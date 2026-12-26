@@ -37,7 +37,7 @@ export interface BatchScheduler {
   schedule(flush: () => void): () => void;
 }
 
-export function defaultScheduler(fallbackMs = 120): BatchScheduler | null {
+function defaultScheduler(fallbackMs = 120): BatchScheduler | null {
   if (typeof requestAnimationFrame !== 'function') return null;
   return {
     schedule(flush) {
