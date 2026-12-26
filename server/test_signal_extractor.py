@@ -70,19 +70,13 @@ class TestSignalExtractor:
     def test_recommend_tier_quality_critical(self) -> None:
         """Quality-critical missions always get PREMIUM tier."""
         result = self.extractor.extract("Security audit of the authentication system")
-        tier = self.extractor.recommend_tier(result, budget_pct=10.0, system_overloaded=False)
+        tier = self.extractor.recommend_tier(result, budget_pct=10.0)
         assert tier == "PREMIUM"
 
     def test_recommend_tier_budget_pressure(self) -> None:
         """When budget > 80%, always recommend ECONOMICO."""
         result = self.extractor.extract("Simple documentation update")
-        tier = self.extractor.recommend_tier(result, budget_pct=85.0, system_overloaded=False)
-        assert tier == "ECONOMICO"
-
-    def test_recommend_tier_system_overloaded(self) -> None:
-        """When system overloaded, always recommend ECONOMICO."""
-        result = self.extractor.extract("Add a new feature")
-        tier = self.extractor.recommend_tier(result, budget_pct=30.0, system_overloaded=True)
+        tier = self.extractor.recommend_tier(result, budget_pct=85.0)
         assert tier == "ECONOMICO"
 
     def test_recommend_tier_complex_cost_critical(self) -> None:
@@ -90,13 +84,13 @@ class TestSignalExtractor:
         result = self.extractor.extract(
             "Implement an efficient and complex caching algorithm"
         )
-        tier = self.extractor.recommend_tier(result, budget_pct=20.0, system_overloaded=False)
+        tier = self.extractor.recommend_tier(result, budget_pct=20.0)
         assert tier == "EQUILIBRIO"
 
     def test_recommend_tier_default_equilibrio(self) -> None:
         """Default tier for average tasks is EQUILIBRIO."""
         result = self.extractor.extract("Fix a bug in the login page")
-        tier = self.extractor.recommend_tier(result, budget_pct=30.0, system_overloaded=False)
+        tier = self.extractor.recommend_tier(result, budget_pct=30.0)
         assert tier == "EQUILIBRIO"
 
     def test_tier_to_model(self) -> None:

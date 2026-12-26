@@ -20,7 +20,7 @@ materializada** del Event Store, no una fuente independiente.
 | Store | Módulo | Fuente de verdad para | Formato | Mutabilidad | Gana cuando diverge |
 |---|---|---|---|---|---|
 | **Event Store** | `server/event_store.py` | Auditoría — log inmutable de todo lo que ocurrió (CommandCreated, CommandStarted, CommandCompleted, CommandFailed, AgentOutputChunk, etc.) | Append-only JSONL (`~/.repociv/events.jsonl`) | **Inmutable** (append-only) | **Siempre** — es el audit trail definitivo |
-| **DuckDB Ledger** | `server/research_ledger.py` | Queries analíticas — believability, cost, latency, agent performance, token budgets | SQL tables en `~/.repociv/ledger.duckdb` | Derivada del Event Store | **Nunca** — se reconstruye desde JSONL con `rebuild_ledger` |
+| **DuckDB Ledger** | `server/research_ledger.py` | Queries analíticas — cost, latency, agent performance, token budgets | SQL tables en `~/.repociv/ledger.duckdb` | Derivada del Event Store | **Nunca** — se reconstruye desde JSONL con `rebuild_ledger` |
 | **Workspace Issues** | `server/workspace_issue.py` | Estado operacional por issue — spec, plan, artifacts, outputs | Filesystem (Markdown + JSON en `~/.repociv/issues/<id>/`) | Mutable (el issue evoluciona) | Para estado actual del issue en curso |
 | **Sessions + RunState** | `server/sessions.py` + `server/run_state.py` | Sesiones activas + snapshots resumibles de agents en vuelo | JSONL transcripts + JSON snapshots en `~/.repociv/sessions/` | Volátil (purgar en restart controlado) | Para recuperación de crash inmediato |
 
@@ -35,7 +35,7 @@ Command lifecycle event
   │       └─ events.jsonl (append-only)
   │
   └─► research_ledger.ingest_event()   ← Best-effort. Si falla, no bloquea el pipeline.
-          └─ ledger.duckdb (missions, agent_predictions, subagent_runs tables)
+          └─ ledger.duckdb (missions, subagent_runs tables)
 ```
 
 El dual-write se realiza en `event_store.record_completed()` y `event_store.record_failed()`.
@@ -81,7 +81,6 @@ Eventos JSONL: `SubagentSpawned`, `SubagentCompleted` (antes del dual-write Duck
 |---|---|---|
 | "¿Qué comandos se ejecutaron hoy?" | Event Store (JSONL) | DuckDB (podría estar desactualizado) |
 | "¿Cuánto costó el agente WORKER este mes?" | DuckDB `missions` table | Event Store (no tiene agregaciones) |
-| "¿Qué tan confiable es SCOUT históricamente?" | DuckDB `agent_predictions.believability()` | Ninguno más |
 | "¿En qué fase está el issue #42?" | Workspace Issues (`~/.repociv/issues/42/`) | Sessions (solo tiene transcript) |
 | "¿El agent PID X está corriendo?" | RunState (`~/.repociv/run_state/`) | Event Store (no tiene estado live) |
 | "¿Qué escribió SCOUT en el paso 3?" | Sessions transcript JSONL | Event Store (chunks truncados a 2048) |

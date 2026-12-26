@@ -260,7 +260,7 @@ REPOCIV_WONDER_PROXIES=mi-maravilla=http://127.0.0.1:9998,otra=http://127.0.0.1:
 - El iframe queda en el mismo origen que RepoCiv. Con el `sandbox` por defecto
   (`allow-scripts allow-same-origin`), el JS de la maravilla puede leer la página de
   RepoCiv. Hacelo solo con servicios en los que confíes.
-- Solo existe con el servidor de desarrollo de Vite (`npm start`).
+- Lo sirve la interfaz de RepoCiv (`npm start`), no un hosting estático de `dist/`.
 
 Caso real completo: [`GHOSTDESK.md`](./GHOSTDESK.md).
 

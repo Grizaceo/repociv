@@ -181,20 +181,6 @@ def get_report_by_id(ctx: "RouteContext") -> tuple[int, Any]:
                       "Check existing reports: GET /api/foreign/reports")
     return 200, report
 
-def delete_report_by_id(ctx: dict[str, Any], _body: dict[str, Any]) -> tuple[int, Any]:
-    """DELETE /api/foreign/reports/{id} — delete a report."""
-    report_id = ctx.get("report_id", "")
-    if not report_id:
-        return _error(400, "report_id is required",
-                      "Path parameter 'report_id' is missing",
-                      "Use /api/foreign/reports/{report_id} with a valid report ID")
-    ok = _rs.delete_report(report_id)
-    if not ok:
-        return _error(404, f"Report not found: {report_id}",
-                      f"No report exists with id '{report_id}'",
-                      "Check existing reports: GET /api/foreign/reports")
-    return 200, {"ok": True, "deleted": report_id}
-
 _FILE_TREE_MAX_DEPTH = 32
 _FILE_TREE_MAX_FILES = 10_000
 _FILE_TREE_SKIP_NAMES = frozenset({"__pycache__", "node_modules", "dist", "build", ".git"})

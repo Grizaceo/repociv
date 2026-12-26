@@ -179,20 +179,18 @@ class SignalExtractor:
         self,
         signals: ExtractionResult,
         budget_pct: float,
-        system_overloaded: bool,
     ) -> str:
         """Recommend a model tier based on extracted signals.
 
         Args:
             signals:         Extracted signals from mission text.
             budget_pct:      Token budget used as a percentage (0–100).
-            system_overloaded: Whether the system is under resource pressure.
 
         Returns:
             "ECONOMICO" (haiku), "EQUILIBRIO" (sonnet), or "PREMIUM" (opus).
         """
         # ─── Hard stops: always economical if system is starved ──────────────
-        if system_overloaded or budget_pct > 80.0:
+        if budget_pct > 80.0:
             return "ECONOMICO"
 
         # ─── Quality-critical always requires premium ──────────────────────────
