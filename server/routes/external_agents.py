@@ -38,6 +38,24 @@ def get_own_sessions(ctx: "RouteContext") -> tuple[int, Any]:
     from server import own_sessions as _own
     return 200, _own.snapshot()
 
+def get_own_session_chat(ctx: "RouteContext") -> tuple[int, Any]:
+    """GET /api/own-sessions/chat?unit=... — recover saved text, never infer."""
+    import re
+    from server import sessions
+
+    unit = str(ctx.get("params", {}).get("unit", ""))
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", unit):
+        return 400, {"error": "invalid unit id"}
+    if sessions.get(unit) is None:
+        return 404, {"error": "no such own session"}
+    messages = [
+        {"role": row["role"], "content": row["content"], "ts": row.get("ts", "")}
+        for row in sessions.get_recent(unit, limit=80)
+        if row.get("role") in {"user", "assistant"} and isinstance(row.get("content"), str)
+    ]
+    return 200, {"unit": unit, "messages": messages}
+
+
 def post_own_session_close(body: Any, ctx: "RouteContext") -> tuple[int, Any]:
     """POST /api/own-sessions/<unit>/close — retire the session's map unit.
 

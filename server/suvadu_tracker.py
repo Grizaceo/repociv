@@ -512,6 +512,7 @@ def start(send: SendFn, config: TrackerConfig | None = None) -> bool:
     from server import (  # noqa: PLC0415
         claude_sessions,
         devin_sessions,
+        devin_threads,
         hermes_sessions,
         mcode_sessions,
         opencode_sessions,
@@ -526,7 +527,9 @@ def start(send: SendFn, config: TrackerConfig | None = None) -> bool:
     hermes = hermes_sessions.source_from_env(recent_s=cfg.recent_s, window_s=cfg.window_s)
     if hermes is not None:
         sources.append(hermes)
-    devin = devin_sessions.source_from_env(recent_s=cfg.recent_s)
+    devin = devin_sessions.source_from_env(
+        recent_s=cfg.recent_s, owned_ids=devin_threads.owned_ids
+    )
     if devin is not None:
         sources.append(devin)
     mcode = mcode_sessions.source_from_env(recent_s=cfg.recent_s)

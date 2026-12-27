@@ -47,6 +47,7 @@ import {
   subscribeExternalSessionDirectory,
 } from './ui/externalSessionDirectory.ts';
 import { bindAgentAttentionStrip } from './ui/agentAttentionStrip.ts';
+import { bindSpawnRail } from './ui/spawnRail.ts';
 import {
   bindAgentsPanel,
   focusOwnChat,
@@ -647,6 +648,10 @@ async function bootstrap() {
     (unit) => selectHero(unit, renderer, state, bridge),
     () => bridge.batcher.stats(),
   );
+
+  // Click counterpart of the Ctrl+Q/C/X/R/Shift+W spawns: a vertical rail at
+  // the left-center of the HUD, same wizard, same harness registry.
+  bindSpawnRail();
 
   // Keep the unit panel in sync with state; external (Suvadu ext-*) selection
   // routes to the Agents panel instead of the mission composer.

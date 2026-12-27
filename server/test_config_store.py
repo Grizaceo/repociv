@@ -137,6 +137,17 @@ def test_malformed_profile_entries_are_skipped(isolated_config: Path) -> None:
     assert set(profiles.keys()) == {"good", "fine"}
 
 
+def test_missing_config_dir_reads_as_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ambient = tmp_path / "nested" / "does-not-exist" / "config.json"
+    monkeypatch.setattr(config_store, "_config_path", lambda: ambient)
+    assert config_store.list_profiles() == {}
+    # The migration marker's parent is created, not fatal.
+    assert config_store.get_default_harness() is None
+    assert (tmp_path / "nested" / "does-not-exist").is_dir()
+
+
 def test_atomic_write_does_not_corrupt_on_partial_failure(
     isolated_config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

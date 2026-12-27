@@ -219,6 +219,7 @@ export function wireInputs(renderer: Renderer, state: GameState, bridge: BridgeE
       'codex',
       'openclaw',
       'opencode',
+      'devin',
       'hermes-cli',
     ]);
     if (cliHarnesses.has(selectedHarness) && !resolvedCity?.repoPath?.trim()) {

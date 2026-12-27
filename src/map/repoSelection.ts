@@ -1,6 +1,7 @@
 // ─── RepoCiv — Repo selection and map roots (bridge API + localStorage) ───────
 
 import type { Axial } from '../hex.ts';
+import { bridgeHeaders, bridgeUrl } from '../bridgeEnv.ts';
 
 // ─── ScannedRepo from /api/repos ────────────────────────────────────────────
 export interface ScannedRepo {
@@ -207,7 +208,7 @@ export async function fetchScannedRepos(): Promise<ScannedRepo[]> {
 }
 
 export async function fetchAllRootsRepos(): Promise<ScannedRepo[]> {
-  const res = await fetch('/api/repos/all-roots');
+  const res = await fetch(bridgeUrl('/api/repos/all-roots'), { headers: bridgeHeaders() });
   if (!res.ok) throw new Error(`/api/repos/all-roots HTTP ${res.status}`);
   return unwrapReposPayload(await res.json());
 }

@@ -153,11 +153,15 @@ class DevinSource:
         recent_s: float = 86400.0,
         proc_root: str = session_liveness.PROC_ROOT,
         clock: Callable[[], float] = time.time,
+        owned_ids: Callable[[], frozenset[str]] = frozenset,
     ) -> None:
         self.data_dir = os.path.abspath(os.path.expanduser(data_dir or default_data_dir()))
         self.recent_s = recent_s
         self.proc_root = proc_root
         self._clock = clock
+        # Native ids of the Devin sessions RepoCiv launched itself: their
+        # mission unit already stands on the map (server/devin_threads.py).
+        self._owned_ids = owned_ids
 
     @property
     def db_path(self) -> str:
@@ -173,6 +177,10 @@ class DevinSource:
         now_s = self._clock()
         cutoff_s = int(now_s - self.recent_s)
         live_ids = _live_locked_sessions(self.locks_dir, self.proc_root)
+        try:
+            owned = self._owned_ids()
+        except Exception:
+            owned = frozenset()
         conn = connect_ro(self.db_path, _POLL_DEADLINE_S)
         try:
             rows = conn.execute(
@@ -188,6 +196,8 @@ class DevinSource:
             for row in rows:
                 sid, cwd, model, created_at, last_activity_at, _title, ws_dirs, hidden = row
                 if hidden or not isinstance(sid, str) or not _ID_RE.match(sid):
+                    continue
+                if sid in owned:
                     continue
                 first_s = int(created_at or 0)
                 last_s = int(last_activity_at or first_s)
@@ -301,7 +311,50 @@ class DevinSource:
         }
 
 
-def source_from_env(*, recent_s: float = 86400.0) -> DevinSource | None:
+def newest_session_for_cwd(
+    cwd: str, since_s: float, *, deadline_s: float = _POLL_DEADLINE_S
+) -> str | None:
+    """Id of the newest Devin session created in ``cwd`` at/after ``since_s``.
+
+    Devin mints its own session ids, so the runner calls this right after a
+    fresh ``--print`` run to learn which thread to resume next. Read-only and
+    best-effort: any DB problem returns ``None`` instead of failing the mission.
+    """
+    if not cwd:
+        return None
+    db_path = os.path.join(default_data_dir(), "sessions.db")
+    if not os.path.isfile(db_path):
+        return None
+    paths = {os.path.abspath(os.path.expanduser(cwd))}
+    try:
+        paths.add(os.path.realpath(cwd))
+    except OSError:
+        pass
+    try:
+        conn = connect_ro(db_path, deadline_s)
+    except SourceError:
+        return None
+    try:
+        placeholders = ",".join("?" for _ in paths)
+        row = conn.execute(
+            f"SELECT id FROM sessions WHERE working_directory IN ({placeholders}) "
+            "AND created_at >= ? AND COALESCE(hidden, 0) = 0 "
+            "ORDER BY created_at DESC LIMIT 1",
+            (*sorted(paths), int(since_s)),
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    sid = row[0] if row else None
+    return sid if isinstance(sid, str) and _ID_RE.match(sid) else None
+
+
+def source_from_env(
+    *,
+    recent_s: float = 86400.0,
+    owned_ids: Callable[[], frozenset[str]] = frozenset,
+) -> DevinSource | None:
     if os.environ.get("REPOCIV_DEVIN_SESSIONS", "1").lower() in ("0", "false", "no"):
         return None
-    return DevinSource(recent_s=recent_s)
+    return DevinSource(recent_s=recent_s, owned_ids=owned_ids)

@@ -12,7 +12,8 @@ import { bridgeUrl, bridgeHeaders } from './bridgeEnv.ts';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export type HarnessId = 'hermes' | 'claude' | 'codex' | 'cursor' | 'openclaw' | 'opencode';
+export type HarnessId =
+  'hermes' | 'claude' | 'codex' | 'cursor' | 'openclaw' | 'opencode' | 'devin';
 type IdentityMode = 'native' | 'managed';
 
 export interface RepoCivProfile {
@@ -62,6 +63,7 @@ export const HARNESS_META: Record<HarnessId, { label: string; emoji: string }> =
   cursor: { label: 'Cursor', emoji: '🎯' },
   openclaw: { label: 'OpenClaw', emoji: '🦞' },
   opencode: { label: 'OpenCode', emoji: '🟣' },
+  devin: { label: 'Devin', emoji: '🔮' },
 };
 
 export const VALID_HARNESSES: HarnessId[] = [
@@ -71,6 +73,7 @@ export const VALID_HARNESSES: HarnessId[] = [
   'cursor',
   'openclaw',
   'opencode',
+  'devin',
 ];
 
 // ─── Profile CRUD ─────────────────────────────────────────────────────────────

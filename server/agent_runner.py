@@ -20,6 +20,8 @@ from typing import Any, Callable
 
 from server import claude_session_args  # noqa: F401  (read by harness_runners via this module)
 from server import claude_sessions as _claude_sessions  # noqa: F401  (read by harness_runners via this module)
+from server import devin_sessions as _devin_sessions  # noqa: F401  (read by harness_runners via this module)
+from server import devin_threads as _devin_threads  # noqa: F401  (read by harness_runners via this module)
 from server import cli_discovery, harness_output, hermes_request_payload, hermes_session_store, opencode_stream  # noqa: F401  (read by harness_runners via this module)
 from server import event_store as _es
 from server import subagent_tracker as _subagent_tracker
@@ -631,6 +633,13 @@ def _execute_streaming(unit_id: str, mission_id: str, mission: str,
         return _run_opencode_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
                                        model=model or provider, harness_ref=harness_ref)
 
+    # DEVIN bypass: always direct to the Devin CLI regardless of harness selector
+    if base == "DEVIN":
+        send_to_repociv({"type": "log", "msg": f"[{unit_id}] harness: devin (bypass)", "level": "info"})
+        _record_execution_identity(unit_id, mission_id, "devin", config, model=model)
+        return _run_devin_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
+                                    model=model or provider)
+
     # ── 3-layer dispatch: harness → provider → model ──────────────────────────
     # If the user selected a specific harness, use it directly.
     # The provider+model are passed through to the harness runner so it can
@@ -659,6 +668,12 @@ def _execute_streaming(unit_id: str, mission_id: str, mission: str,
             _record_execution_identity(unit_id, mission_id, "opencode", config, model=model)
             return _run_opencode_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
                                            model=model or provider, harness_ref=harness_ref)
+        if harness == "devin":
+            # No cascade on a missing binary: falling through to hermes would
+            # answer as if Devin had run. _run_devin_streaming reports the error.
+            _record_execution_identity(unit_id, mission_id, "devin", config, model=model)
+            return _run_devin_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
+                                        model=model or provider)
         if harness == "hermes":
             # Check profile first: agents with a profile need HERMES_HOME
             # pointing at their profile dir, not the HTTP gateway which always
@@ -833,6 +848,14 @@ def _has_opencode() -> bool:
     return _find_opencode() is not None
 
 
+def _find_devin() -> str | None:
+    return cli_discovery.find_devin()
+
+
+def _has_devin() -> bool:
+    return _find_devin() is not None
+
+
 def _find_hermes_cli() -> str | None:
     return cli_discovery.find_hermes_cli()
 
@@ -892,6 +915,9 @@ from server.harness_runners import (  # noqa: E402,F401  (re-exported; moved out
     _run_openclaw_streaming,
     _run_opencode_streaming,
     _run_codex_streaming,
+    _devin_args,
+    _devin_turn,
+    _run_devin_streaming,
     _QUICK_CHAT_MAX_CHARS,
     _ACTION_VERBS_RE,
     _is_quick_chat_message,

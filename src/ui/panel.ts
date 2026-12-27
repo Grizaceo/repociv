@@ -38,6 +38,7 @@ export function unitModelLabel(unit: Unit): string {
     lexo: 'LexO-α',
     openclaw: 'OpenClaw',
     opencode: 'OpenCode',
+    devin: 'Devin',
   };
   if (unit.type === 'hero' && unit.id) {
     const prefix = unit.id.split('-')[0]?.toLowerCase() ?? '';

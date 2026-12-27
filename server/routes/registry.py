@@ -44,6 +44,7 @@ GET_EXACT: dict[str, Callable[..., Any]] = {
     "/api/external-agents": _routes_ext.get_external_agents,
     "/api/external-agents/sessions": _routes_ext.get_external_agent_sessions,
     "/api/own-sessions": _routes_ext.get_own_sessions,
+    "/api/own-sessions/chat": _routes_ext.get_own_session_chat,
     "/api/herdr/agents": _routes_ext.get_herdr_agents,
     "/gpu": _routes_core.get_gpu,
     "/pending": _routes_pending.get_pending,
