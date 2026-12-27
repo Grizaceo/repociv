@@ -20,6 +20,7 @@ import {
   terrainOverrideFor,
 } from '../mapEdits.ts';
 import type { ScannedRepo } from './repoSelection.ts';
+import { inferTerrain, terrainWithActivity } from './terrain.ts';
 import type { MovedCityPersist } from './editOps.ts';
 
 // ─── Voronoi Territory Partitioning (Civilization-style) ─────────────────────
@@ -248,7 +249,13 @@ export function addCityToWorld(
   // Add city tile to world.tiles
   world.tiles.set(tileKey(coord), {
     coord,
-    terrain: repo.terrain ?? 'plains',
+    // Sin terreno explícito: lenguaje+actividad si hay extensiones reales;
+    // plains cuando el repo no trae datos (contrato histórico del editor).
+    terrain:
+      repo.terrain ??
+      (Object.keys(repo.extensions).length > 0
+        ? terrainWithActivity(inferTerrain(repo.extensions), repo.lastCommitDays)
+        : 'plains'),
     city,
     resources: { gold: repo.gold, science: repo.science ?? 0, production: repo.production ?? 0 },
     inFog: false,

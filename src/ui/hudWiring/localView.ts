@@ -1,10 +1,12 @@
-// Local (RimWorld-style) view callbacks: workbench menus, NPCs, kiosks, chat, zones
-
-import type { Renderer } from '../renderer.ts';
-import type { BridgeEvents } from '../bridge.ts';
-import type { GameState } from '../game.ts';
-import { getFirstUserUnit } from './firstUnit.ts';
-import { showToast } from './toast.ts';
+import type { BridgeEvents } from '../../bridge.ts';
+import { sendCommand } from '../../commandBus.ts';
+import { openFileCommand } from '../../commandDrafts.ts';
+import { bridgeHeaders, bridgeUrl } from '../../bridgeEnv.ts';
+import type { GameState } from '../../game.ts';
+import type { Renderer } from '../../renderer.ts';
+import type { City, LocalNpc, LocalRoom, Unit } from '../../types.ts';
+import { clearAllBubbles, updateBubble } from '../actionBubbles.ts';
+import { mountLocalChat, type LocalChatHandle } from '../localChat/feed.ts';
 import {
   showLocalUnitTooltip,
   hideLocalUnitTooltip,
@@ -14,21 +16,31 @@ import {
   showLocalMissionPreview,
   showGitForFile,
   showWhiteboardPanel,
-} from '../ui/localSpatialPreview.ts';
-import { sendCommand } from '../commandBus.ts';
-import type { LocalRoom, LocalNpc } from '../types.ts';
-import { updateBubble, clearAllBubbles } from '../ui/actionBubbles.ts';
-import { mountLocalChat, type LocalChatHandle } from '../ui/localChat/feed.ts';
+} from '../localSpatialPreview.ts';
 
-export async function wireLocalView({
-  state,
-  renderer,
-  bridge,
-}: {
-  state: GameState;
+interface LocalViewDeps {
   renderer: Renderer;
+  state: GameState;
   bridge: BridgeEvents;
-}): Promise<void> {
+  enterLocalViewForCity: (city: City) => void;
+  getFirstUserUnit: (state: GameState) => Unit | undefined;
+  showToast: (message: string) => void;
+}
+
+export function wireLocalView({
+  renderer,
+  state,
+  enterLocalViewForCity,
+  getFirstUserUnit,
+  showToast,
+}: LocalViewDeps): void {
+  // ─── Phase 6: Double-click city → enter RimWorld local view ─────────────────
+  renderer.onEnterLocal = (repoId, _rootPath) => {
+    const city = state.world.cities.find((c) => c.id === repoId);
+    if (!city) return;
+    enterLocalViewForCity(city);
+  };
+
   // ─── Local view callbacks (wired to renderer; applied lazily when localR is created) ──
   renderer.localUnitHoverCb = (unit, mx, my) => {
     if (unit) showLocalUnitTooltip(unit, { x: mx, y: my });
@@ -48,7 +60,7 @@ export async function wireLocalView({
         return;
       }
       if (action === 'code') {
-        bridge.send('open_file', { filePath: wb.filePath });
+        void sendCommand(openFileCommand(wb.filePath));
         return;
       }
       if (action === 'info') {
@@ -126,7 +138,7 @@ export async function wireLocalView({
         room,
         { x: sx, y: sy },
         (folderPath) => {
-          bridge.send('open_file', { filePath: folderPath });
+          void sendCommand(openFileCommand(folderPath));
         },
         navigateToFolder,
       );
@@ -135,11 +147,20 @@ export async function wireLocalView({
   // ─── Kiosk click → discover rest area with 1.25x bonus ───────────────────
   renderer.localTileClickCb = (x, y, tile, sx, sy) => {
     if (tile?.type === 'kiosk') {
-      bridge.send('discover_rest_area', {
-        restAreaId: `kiosk-${x}-${y}`,
-        roomId: 'kiosk',
-        coord: [x, y],
-      });
+      // discover_rest_area has no command executor — it is handled by the
+      // legacy root POST in bridge.py (fatigue state, not a validated
+      // Command). Post it there directly; the old BridgeEvents.send() routed
+      // it over WS where it was rejected for lack of `target`.
+      void fetch(bridgeUrl(''), {
+        method: 'POST',
+        headers: bridgeHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          type: 'discover_rest_area',
+          restAreaId: `kiosk-${x}-${y}`,
+          roomId: 'kiosk',
+          coord: [x, y],
+        }),
+      }).catch(() => {});
       return;
     }
     if (tile?.type === 'whiteboard') {
@@ -150,7 +171,7 @@ export async function wireLocalView({
           room,
           { x: sx, y: sy },
           (folderPath) => {
-            bridge.send('open_file', { filePath: folderPath });
+            void sendCommand(openFileCommand(folderPath));
           },
           navigateToFolder,
         );

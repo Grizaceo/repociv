@@ -65,7 +65,7 @@ def _run_hermes_cli_streaming(
     # the correct config, skills, memory, etc.
     parent_env = _ar.os.environ.copy()
     parent_env["HERMES_HOME"] = profile_path
-    env = _ar.redact_env_for_spawn(parent_env, extra_keep={"HERMES_HOME"})
+    env = _ar._agent_spawn_env(parent_env, extra_keep={"HERMES_HOME"})
 
     _ar.send_to_repociv(
         {
@@ -183,7 +183,7 @@ def _run_claude_code_streaming(
         text=True,
         bufsize=1,
         cwd=working_dir or None,
-        env=_ar.redact_env_for_spawn(),
+        env=_ar._agent_spawn_env(),
         start_new_session=True,
     )
     _ar._bind_owned_process(proc, mission_id, unit_id)
@@ -287,7 +287,7 @@ def _run_cursor_agent_streaming(
         text=True,
         bufsize=1,
         cwd=working_dir or None,
-        env=_ar.redact_env_for_spawn(),
+        env=_ar._agent_spawn_env(),
         start_new_session=True,
     )
     _ar._bind_owned_process(proc, mission_id, unit_id)
@@ -361,7 +361,7 @@ def _run_openclaw_streaming(
         text=True,
         bufsize=1,
         cwd=working_dir or None,
-        env=_ar.redact_env_for_spawn(),
+        env=_ar._agent_spawn_env(),
         start_new_session=True,
     )
     _ar._bind_owned_process(proc, mission_id, unit_id)
@@ -426,7 +426,7 @@ def _run_opencode_streaming(
         text=True,
         bufsize=1,
         cwd=working_dir or None,
-        env=_ar.redact_env_for_spawn(),
+        env=_ar._agent_spawn_env(),
         start_new_session=True,
     )
     _ar._bind_owned_process(proc, mission_id, unit_id)
@@ -511,7 +511,7 @@ def _run_codex_streaming(
         stderr=_ar.subprocess.PIPE,
         text=True,
         cwd=working_dir or None,
-        env=_ar.redact_env_for_spawn(),
+        env=_ar._agent_spawn_env(),
         start_new_session=True,
     )
     _ar._bind_owned_process(proc, mission_id, unit_id)
@@ -640,6 +640,7 @@ def _run_hermes_streaming(
                 prompt_tokens=int(usage.get("prompt_tokens", 0)),
                 completion_tokens=int(usage.get("completion_tokens", 0)),
                 agent=unit_id,
+                city=city_id,
             )
         for i in range(0, len(content), 40):
             chunk = content[i : i + 40]
@@ -656,6 +657,112 @@ def _run_hermes_streaming(
         )
         _ar._es.record_output_chunk(mission_id, unit_id, text)
         return False, err
+
+
+def _devin_args(prompt: str, *, resume: str | None, model: str = "") -> list[str]:
+    """argv for one headless Devin turn (no TUI, no permission prompts).
+
+    Verified against ``devin --help`` (3000.17.20):
+      ``--print``                          print the response and exit
+      ``--permission-mode dangerous``       autonomous edits/shell (agent_mode
+                                           ``bypass``, like Claude's
+                                           ``--dangerously-skip-permissions``);
+                                           ``autonomous`` additionally requires
+                                           ``--sandbox``
+      ``--respect-workspace-trust false``  never stall headless runs on a trust
+                                           prompt in a fresh checkout
+      ``--resume <id>``                    continue the thread RepoCiv recorded
+                                           in ``devin_threads`` (never
+                                           ``--continue``: that picks whatever
+                                           conversation was last in the dir)
+      ``-- <prompt>``                       prompt as a positional; without the
+                                           separator Devin refuses ``--print``
+                                           alongside ``[PATH]...`` ("the argument
+                                           '--print [<PROMPT>]' cannot be used
+                                           with '[PATH]...'")
+    """
+    cmd = ["devin", "--print", "--permission-mode", "dangerous",
+           "--respect-workspace-trust", "false"]
+    if model:
+        cmd.extend(["--model", model])
+    if resume:
+        cmd.extend(["--resume", resume])
+    cmd.extend(["--", prompt])
+    return cmd
+
+
+def _devin_turn(
+    devin_bin: str,
+    unit_id: str,
+    mission_id: str,
+    prompt: str,
+    *,
+    working_dir: str | None,
+    city: str,
+    model: str,
+    resume: str | None,
+) -> tuple[bool, str]:
+    started = _ar.time.time()
+    cmd = _ar._devin_args(prompt, resume=resume, model=model)
+    cmd[0] = devin_bin
+    proc = _ar.subprocess.Popen(cmd, stdout=_ar.subprocess.PIPE, stderr=_ar.subprocess.STDOUT,
+                            text=True, bufsize=1, cwd=working_dir or None,
+                            env=_ar._agent_spawn_env(), start_new_session=True)
+    _ar._bind_owned_process(proc, mission_id, unit_id)
+    output_buf: list[str] = []
+    assert proc.stdout is not None
+    for raw_line in proc.stdout:
+        output_buf.append(raw_line)
+        _ar.send_to_repociv({"type": "chat_chunk", "unit": unit_id, "missionId": mission_id, "text": raw_line})
+        _ar._es.record_output_chunk(mission_id, unit_id, raw_line)
+    proc.wait(timeout=600)
+    ok = proc.returncode == 0
+    if not resume and working_dir:
+        # Devin mints the session id itself; discover it now so the next
+        # message resumes this exact thread instead of the newest in the dir.
+        session_id = _ar._devin_sessions.newest_session_for_cwd(working_dir, started)
+        if session_id:
+            _ar._devin_threads.remember(unit_id, city, session_id)
+    return ok, "".join(output_buf)
+
+
+def _run_devin_streaming(unit_id: str, mission_id: str, mission: str,
+                         config: dict[str, Any],
+                         working_dir: str | None = None,
+                         city_id: str = "",
+                         model: str = "") -> tuple[bool, str]:
+    devin_bin = _ar._find_devin()
+    if not devin_bin:
+        text = ("[devin error] no encontré el CLI de Devin — "
+                "instalalo con `curl -fsSL https://devin.ai/install.sh | sh` "
+                "o apuntá REPOCIV_DEVIN_BIN al binario\n")
+        _ar.send_to_repociv({"type": "chat_chunk", "unit": unit_id, "missionId": mission_id, "text": text})
+        _ar._es.record_output_chunk(mission_id, unit_id, text)
+        return False, text.strip()
+
+    system_prompt = config.get("system", "")
+    spatial = _ar._spatial_context_block(city_id, working_dir)
+    cd_cmd = f"cd {working_dir}\n\n" if working_dir else ""
+    full_prompt = (
+        f"{system_prompt}{spatial}\n\n{cd_cmd}{mission}" if system_prompt else f"{spatial}\n\n{cd_cmd}{mission}"
+    )
+    city = _ar._session_city_slug(city_id)
+    stateful = bool(config.get("stateful", True))
+    resume = _ar._devin_threads.resume_id(unit_id, city, stateful=stateful)
+    success, output = _ar._devin_turn(
+        devin_bin, unit_id, mission_id, full_prompt,
+        working_dir=working_dir, city=city, model=model, resume=resume,
+    )
+    if not success and resume:
+        # The stored thread is gone (or Devin rotated the id): forget it and
+        # retry once as a fresh conversation instead of failing the mission.
+        _ar._devin_threads.forget_thread(unit_id, city)
+        _ar.send_to_repociv({"type": "log", "msg": f"[{unit_id}] devin: resume falló, empezando hilo nuevo", "level": "warn"})
+        success, output = _ar._devin_turn(
+            devin_bin, unit_id, mission_id, full_prompt,
+            working_dir=working_dir, city=city, model=model, resume=None,
+        )
+    return success, output
 
 
 # Imported last on purpose: agent_runner imports this module while it loads. Names are

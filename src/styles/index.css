@@ -8,11 +8,13 @@
 @import './components.css';
 @import './agent-attention.css';
 @import './rts.css';
+@import './spawn-rail.css';
 @import './onboarding.css';
 @import './panels/unit-panel.css';
 @import './panels/model-selectors.css';
 @import './panels/city-panel.css';
 @import './panels/agents-panel.css';
+@import './panels/terminal-panel.css';
 @import './panels/agent-connect.css';
 @import './panels/approval-panel.css';
 @import './panels/spatial-directive.css';

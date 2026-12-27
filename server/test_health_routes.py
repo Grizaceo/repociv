@@ -176,9 +176,8 @@ def test_ready_token_is_boolean_without_exposing_value(env, token):
     assert env.trace == []
 
 
-def test_registry_and_shim_keep_original_facade_identity():
-    from server import http_routes
+def test_registry_dispatches_to_core_handlers():
     from server.routes import registry
 
-    assert http_routes.get_health is core.get_health is registry.GET_EXACT["/health"]
-    assert http_routes.get_ready is core.get_ready is registry.GET_EXACT["/ready"]
+    assert core.get_health is registry.GET_EXACT["/health"]
+    assert core.get_ready is registry.GET_EXACT["/ready"]

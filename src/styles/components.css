@@ -694,19 +694,6 @@ body:not(.hud-advanced) [data-hud-tier='advanced'] {
   flex: 1;
 }
 
-/* ─── Spawn buttons: Nuevo + harness shortcuts ───────────────────────── */
-.spawn-btn.spawn-new-profile {
-  background: rgba(200, 168, 75, 0.06);
-  border-color: rgba(200, 168, 75, 0.35);
-  color: var(--gold-mid, #c8a84b);
-  font-size: 13px;
-  font-weight: 600;
-}
-.spawn-btn.spawn-new-profile:hover {
-  background: rgba(200, 168, 75, 0.15);
-  border-color: var(--gold-bright, #e6c45e);
-}
-
 /* ─── Right HUD: Log & Minimap ───────────────────────────────────────── */
 #hud-right {
   display: flex;
@@ -1195,6 +1182,13 @@ kbd {
   position: absolute;
   top: calc(var(--header-height) + 4px);
   right: 16px;
+  /* Legend, not chrome: it must paint UNDER the floating windows (owner
+     decision — "que quede abajo"). Inside #hud-overlay it sits above the bare
+     canvas but below every floating panel (lowest: unit-panel at 10); the
+     overlay's own z-index:100 keeps body-level panels (map editor 2100,
+     settings 9000) above it too. */
+  z-index: 5;
+  pointer-events: none;
   display: flex;
   gap: 14px;
   font-family: var(--font-ui);
@@ -1247,8 +1241,7 @@ kbd {
 /* ─── Premium Button Hover Sweep (Metal Sheen) ────────────────────────── */
 button,
 .spawn-btn,
-.side-tab,
-.city-tab {
+.side-tab {
   position: relative;
   overflow: hidden;
   transition:
@@ -1521,7 +1514,8 @@ button:hover::after,
   box-sizing: border-box;
   min-width: 0 !important;
   min-height: 0 !important;
-  max-height: calc(100dvh - 16px) !important;
+  /* Room for the top bar: a panel that grows with its content must not cover it. */
+  max-height: calc(100dvh - var(--header-height) - 20px) !important;
   max-width: calc(100vw - 16px) !important;
   overflow: auto !important;
   transform: none !important;

@@ -472,20 +472,29 @@ export function setupRendererInput(r: Renderer) {
       r.onContextMenu?.(items, { x: e.clientX, y: e.clientY });
       return;
     }
-    // Priority 2: city tile → city action menu (mission dispatch).
-    // The menu can come back empty (no unit selected + agent policy
-    // disallows every command) — fall through to clearing instead of
-    // popping an empty box.
-    if (tile?.city) {
+    // Priority 2: city tile — the action menu only opens once the
+    // selected unit actually stands on the city (the agent "arrived").
+    // Right-click on a city the unit hasn't reached is a move order
+    // like any other hex, so it falls through to the walkUnitTo below.
+    const selectedHere =
+      r.selectedUnit !== null && tileKey(r.selectedUnit.coord) === tileKey(coord);
+    if (tile?.city && selectedHere) {
       const items = contextMenuForCity(tile.city, r.selectedUnit);
       if (items.length > 0) {
         r.onContextMenu?.(items, { x: e.clientX, y: e.clientY });
         return;
       }
     }
-    // Priority 3: empty hex → clear selection.
+    // Priority 3: any other hex (empty, or a city without an arrived
+    // unit) → Civ-style move order for the selected unit (relocation,
+    // not a mission leg — walkUnitTo preserves its state on arrival).
+    // With nothing selected, right-click only closes overlays.
     hideDirectivePreview();
     hideContextMenu();
+    if (!r._mapEditorMode && !r._placingMode && r.selectedUnit) {
+      r.state.walkUnitTo(r.selectedUnit.id, coord);
+      return;
+    }
     r.selectedUnit = null;
   });
 

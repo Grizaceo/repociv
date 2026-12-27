@@ -30,6 +30,7 @@ import {
   assignNationAt,
   eraseAt,
   paintTerrainAt,
+  foundRepoCity,
   placeRepoAt,
 } from './renderer/mapEditorTools.ts';
 import { updateBreadcrumb, updateUnitTooltip } from './renderer/hudOverlays.ts';
@@ -831,6 +832,9 @@ export class Renderer {
   /** Place the selected repo on a free hex. */
   placeRepoAt(coord: Axial): void {
     return placeRepoAt(this, coord);
+  }
+  foundRepoCity(repo: ScannedRepo, coord: Axial): boolean {
+    return foundRepoCity(this, repo, coord);
   }
 
   getCityRelocateMode(): boolean {

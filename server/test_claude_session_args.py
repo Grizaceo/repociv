@@ -146,7 +146,7 @@ def test_fake_claude_process_uses_real_isolated_session_store(monkeypatch, tmp_p
     monkeypatch.setenv("REPOCIV_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setattr(runner, "_find_claude_code", lambda: "/fake/claude")
     monkeypatch.setattr(runner, "_spatial_context_block", lambda *_args: "spatial")
-    monkeypatch.setattr(runner, "redact_env_for_spawn", lambda: {"FAKE": "1"})
+    monkeypatch.setattr(runner, "_agent_spawn_env", lambda: {"FAKE": "1"})
     monkeypatch.setattr(runner, "swarm_track_enabled", lambda: False)
     monkeypatch.setattr(runner, "_harness_ctx", lambda *_args, **_kwargs: None)
     events = []

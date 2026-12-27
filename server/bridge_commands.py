@@ -21,7 +21,10 @@ from server.pending_tracker import append_pending_task
 def _handle_command(cmd: Command) -> dict[str, Any]:
     """Apply policy, attach context pack, dispatch or queue command."""
     cmd, block_reason = _policy.apply_policy(cmd)
-    _b._es.record_created(cmd.id, cmd.created_by, asdict(cmd))
+    snapshot = asdict(cmd)
+    if cmd.type == "herdr_launch":
+        snapshot["payload"].pop("repoPath", None)
+    _b._es.record_created(cmd.id, cmd.created_by, snapshot)
 
     if cmd.status == "rejected":
         reason = block_reason or "blocked by policy"
@@ -61,10 +64,6 @@ def _handle_command(cmd: Command) -> dict[str, Any]:
 
     _b._sched.enqueue(cmd)
     return {"ok": True, "status": "queued", "commandId": cmd.id}
-
-
-def _default_mission_for_command(cmd: Command) -> str:
-    return _command_executors.default_mission_for_command(cmd)
 
 
 def _register_issue_run(payload: dict[str, Any], run_id: str) -> None:

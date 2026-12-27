@@ -27,11 +27,11 @@ import {
   loadSelectedRepoPaths,
   saveSelectedRepoPaths,
   fetchRepoSelectionState,
-  fetchScannedRepos,
+  fetchAllRootsRepos,
   fetchSelectedRepos,
 } from './map/repoSelection.ts';
 import type { ScannedRepo } from './map/repoSelection.ts';
-import { inferTerrain } from './map/terrain.ts';
+import { inferTerrain, terrainWithActivity } from './map/terrain.ts';
 import { assignWonderCoords, makeWonderEntities } from './map/wonders.ts';
 import {
   recalculateAllTerritories,
@@ -40,6 +40,7 @@ import {
   relocateTargetHexes,
 } from './map/cityOps.ts';
 import {
+  MIN_CITY_DISTANCE,
   NO_RECORD,
   paintHexOp,
   eraseHexOp,
@@ -48,6 +49,7 @@ import {
   moveCityOp,
 } from './map/editOps.ts';
 export {
+  autoCityCoord,
   paintHexOp,
   eraseHexOp,
   removeCityOp,
@@ -69,7 +71,7 @@ export {
 } from './map/cityOps.ts';
 export { moveCitySync, relocateCity } from './map/editOps.ts';
 export { assignWonderCoords, syncWorldWonders } from './map/wonders.ts';
-export { TERRAIN_COLOR } from './map/terrain.ts';
+export { TERRAIN_COLOR, terrainWithActivity } from './map/terrain.ts';
 export {
   loadSelectedRepoPaths,
   saveSelectedRepoPaths,
@@ -77,6 +79,7 @@ export {
   persistRootSelection,
   addSelectedRepoPath,
   removeSelectedRepoPath,
+  fetchAllRootsRepos,
   fetchScannedRepos,
   fetchMapRoots,
   addMapRoot,
@@ -253,7 +256,6 @@ export function applyMapEdits(world: World, diskRepos: ScannedRepo[] = []): void
 }
 
 export async function generateWorld(): Promise<World> {
-  const MIN_CITY_DISTANCE = 3;
   const tiles = new Map<string, Tile>();
   const cities: City[] = [];
   // Shared selection (state.json, served by /api/repo-selections) is the source
@@ -263,10 +265,10 @@ export async function generateWorld(): Promise<World> {
   // Workspace scan is the source of truth for which repos exist on this machine.
   let diskRepos: ScannedRepo[] | null = null;
   try {
-    diskRepos = await fetchScannedRepos();
+    diskRepos = await fetchAllRootsRepos();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    logger.error('[map] /api/repos failed', e);
+    logger.error('[map] /api/repos/all-roots failed', e);
     showMapLoadError(`No pude cargar repos reales: ${message}`);
   }
 
@@ -382,9 +384,11 @@ export async function generateWorld(): Promise<World> {
       ? ('ice' as Terrain)
       : r.population === 0
         ? ('ocean' as Terrain)
-        : inferTerrain(r.extensions),
+        : terrainWithActivity(inferTerrain(r.extensions), r.lastCommitDays),
     science: Math.min(99, Math.floor(r.gold / 10)),
-    production: Math.min(99, Math.floor(r.gold / 50)),
+    // Producción ≈ uso de tokens del ledger, en kTokens (cap 99). Oro/ciencia
+    // siguen fuera de scope: science queda derivada del gold=0 del scan.
+    production: Math.min(99, Math.floor((r.tokens ?? 0) / 1000)),
     // Keep the coord the manual loop resolved: an old entry keyed by the
     // absolute path is not in manualRepoMap (keyed by the stable id).
     manualCoord: r.manualCoord ?? manualRepoMap.get(r.path),
@@ -531,6 +535,7 @@ export async function generateWorld(): Promise<World> {
       name: repo.name,
       coord,
       repoPath: repo.repoPath ?? repo.path,
+      rootPath: repo.rootPath,
       population: repo.population,
       territory: [], // recalculated below
       districts,

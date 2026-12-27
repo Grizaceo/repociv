@@ -1,6 +1,7 @@
 // ─── RepoCiv — Repo selection and map roots (bridge API + localStorage) ───────
 
 import type { Axial } from '../hex.ts';
+import { bridgeHeaders, bridgeUrl } from '../bridgeEnv.ts';
 
 // ─── ScannedRepo from /api/repos ────────────────────────────────────────────
 export interface ScannedRepo {
@@ -11,6 +12,8 @@ export interface ScannedRepo {
   population: number;
   extensions: Record<string, number>;
   gold: number;
+  /** Lifetime tokens attributed to this repo by the server ledger. */
+  tokens?: number;
   lastCommitDays: number;
   isLegacy: boolean;
   hasGit: boolean;
@@ -191,16 +194,29 @@ export async function removeSelectedRepoPath(repoId: string): Promise<Set<string
   return new Set(data.selectedRepoPaths);
 }
 
+function unwrapReposPayload(data: unknown): ScannedRepo[] {
+  // Newer bridge wraps scanned repos as {repos: [...]}; older returns the bare list.
+  if (Array.isArray(data)) return data as ScannedRepo[];
+  const repos = (data as { repos?: unknown } | null)?.repos;
+  return Array.isArray(repos) ? (repos as ScannedRepo[]) : [];
+}
+
 export async function fetchScannedRepos(): Promise<ScannedRepo[]> {
   const res = await fetch('/api/repos');
   if (!res.ok) throw new Error(`/api/repos HTTP ${res.status}`);
-  return (await res.json()) as ScannedRepo[];
+  return unwrapReposPayload(await res.json());
+}
+
+export async function fetchAllRootsRepos(): Promise<ScannedRepo[]> {
+  const res = await fetch(bridgeUrl('/api/repos/all-roots'), { headers: bridgeHeaders() });
+  if (!res.ok) throw new Error(`/api/repos/all-roots HTTP ${res.status}`);
+  return unwrapReposPayload(await res.json());
 }
 
 export async function fetchSelectedRepos(): Promise<ScannedRepo[]> {
   const res = await fetch('/api/repos/selected');
   if (!res.ok) throw new Error(`/api/repos/selected HTTP ${res.status}`);
-  return (await res.json()) as ScannedRepo[];
+  return unwrapReposPayload(await res.json());
 }
 
 // ─── Multi-root API ──────────────────────────────────────────────────────────
@@ -266,7 +282,11 @@ export async function pickMapRootFolder(): Promise<{
   root: string;
   totalRepos: number;
 }> {
-  const res = await fetch('/api/map-roots/pick', { method: 'POST' });
+  const res = await fetch('/api/map-roots/pick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
   if (!res.ok) throw new Error(`/api/map-roots/pick HTTP ${res.status}`);
   return (await res.json()) as { ok: boolean; root: string; totalRepos: number };
 }

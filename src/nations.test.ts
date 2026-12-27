@@ -114,6 +114,80 @@ describe('nations store', () => {
   });
 });
 
+describe('auto-nations from map roots', () => {
+  function worldWith(cities: City[]): World {
+    return {
+      tiles: new Map(),
+      cities,
+      units: [],
+      buildings: [],
+      resources: { gold: 0, science: 0, production: 0 },
+      generatedAt: Date.now(),
+      restAreas: [],
+    };
+  }
+
+  beforeEach(() => {
+    stubStorage();
+    resetNationStoreCache();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetNationStoreCache();
+  });
+
+  it('assigns each root its own nation and keeps it stable across applies', () => {
+    const active = city({ id: 'repociv', repoPath: '/ws/ACTIVE/repociv', rootPath: '/ws/ACTIVE' });
+    const lab = city({ id: 'loop', repoPath: '/ws/LABS/loop', rootPath: '/ws/LABS' });
+    const world = worldWith([active, lab]);
+
+    applyNationsToWorld(world);
+    const first = world.cities.map((c) => c.nationId);
+    expect(first[0]).toBeTruthy();
+    expect(first[1]).toBeTruthy();
+    expect(first[0]).not.toBe(first[1]);
+    expect(nationForCity(active)?.name).toBe('ACTIVE');
+    expect(nationForCity(lab)?.name).toBe('LABS');
+
+    const world2 = worldWith([
+      city({ id: 'repociv', repoPath: '/ws/ACTIVE/repociv', rootPath: '/ws/ACTIVE' }),
+    ]);
+    applyNationsToWorld(world2);
+    expect(world2.cities[0]?.nationId).toBe(first[0]);
+    expect(getNationStore().nations).toHaveLength(2);
+  });
+
+  it('lets an explicit assignment win over the auto nation', () => {
+    const imperio = createNation('Imperio');
+    const target = city({ repoPath: '/ws/ACTIVE/repociv', rootPath: '/ws/ACTIVE' });
+    assignCityToNation('/ws/ACTIVE/repociv', imperio.id);
+    const world = worldWith([target]);
+    applyNationsToWorld(world);
+    expect(world.cities[0]?.nationId).toBe(imperio.id);
+  });
+
+  it('does not resurrect a deleted auto-nation', () => {
+    const world = worldWith([city({ repoPath: '/ws/ACTIVE/repociv', rootPath: '/ws/ACTIVE' })]);
+    applyNationsToWorld(world);
+    const autoId = world.cities[0]!.nationId!;
+    expect(getNationStore().nations.find((n) => n.id === autoId)?.auto).toBe(true);
+
+    expect(deleteNation(autoId)).toBe(true);
+    const world2 = worldWith([city({ repoPath: '/ws/ACTIVE/repociv', rootPath: '/ws/ACTIVE' })]);
+    applyNationsToWorld(world2);
+    expect(world2.cities[0]?.nationId).toBeUndefined();
+    expect(getNationStore().nations).toHaveLength(0);
+  });
+
+  it('leaves cities without rootPath unaligned', () => {
+    const world = worldWith([city({ repoPath: '/ghost/repo' })]);
+    applyNationsToWorld(world);
+    expect(world.cities[0]?.nationId).toBeUndefined();
+    expect(getNationStore().nations).toHaveLength(0);
+  });
+});
+
 describe('nation colors', () => {
   it('round-trips hex and rgb', () => {
     expect(rgb01ToHex(hexToRgb01('#3d948c'))).toBe('#3d948c');

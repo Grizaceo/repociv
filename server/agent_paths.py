@@ -58,6 +58,36 @@ def resolve_absolute_file_path(
     return candidate_real
 
 
+def repociv_bridge_url() -> str:
+    """URL donde un agente spawnado alcanza el bridge vivo (loopback)."""
+    return os.environ.get("REPOCIV_BRIDGE_URL") or (
+        f"http://127.0.0.1:{os.environ.get('BRIDGE_PORT', '5274')}"
+    )
+
+
+def repociv_runtime_block() -> str:
+    """Facts about RepoCiv itself — the system that dispatched this mission."""
+    url = repociv_bridge_url()
+    if os.environ.get("REPOCIV_TOKEN"):
+        auth_line = (
+            "salvo `/health` y `/ready`, todo exige el header "
+            "`X-RepoCiv-Token`; los adaptadores CLI lo reciben en la variable "
+            "de entorno `REPOCIV_TOKEN`."
+        )
+    else:
+        auth_line = "modo dev loopback sin token: no se exige auth."
+    return (
+        "- **RepoCiv (sistema que ejecuta esta misión):** dashboard local "
+        "estilo Civilization que coordina agentes sobre los repos del "
+        "workspace — esta misión corre dentro de él, sobre una de sus "
+        "ciudades.\n"
+        f"- **Bridge API (vivo):** `{url}`. GETs de solo lectura: `/health`, "
+        "`/api/repos`, `/api/repos/selected`, `/api/pending-work`, `/agents`, "
+        f"`/missions` (ej.: `curl -s {url}/api/repos/selected`).\n"
+        f"- **Auth del bridge:** {auth_line}\n"
+    )
+
+
 def spatial_context_block(
     city_id: str, working_dir: str | None, *, repos_root: Callable[[], str]
 ) -> str:
@@ -79,4 +109,5 @@ def spatial_context_block(
         f"- **Ruta esperada para este target:** `{expected}`\n"
         "- **Alcance:** responde solo sobre esta ciudad/repo y su cwd. "
         "No uses historial, archivos ni estado de otras ciudades.\n"
+        f"{repociv_runtime_block()}"
     )

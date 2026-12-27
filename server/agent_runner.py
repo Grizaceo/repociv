@@ -20,6 +20,8 @@ from typing import Any, Callable
 
 from server import claude_session_args  # noqa: F401  (read by harness_runners via this module)
 from server import claude_sessions as _claude_sessions  # noqa: F401  (read by harness_runners via this module)
+from server import devin_sessions as _devin_sessions  # noqa: F401  (read by harness_runners via this module)
+from server import devin_threads as _devin_threads  # noqa: F401  (read by harness_runners via this module)
 from server import cli_discovery, harness_output, hermes_request_payload, hermes_session_store, opencode_stream  # noqa: F401  (read by harness_runners via this module)
 from server import event_store as _es
 from server import subagent_tracker as _subagent_tracker
@@ -332,6 +334,17 @@ def _spatial_context_block(city_id: str, working_dir: str | None) -> str:
     )
 
 
+def _agent_spawn_env(
+    parent_env: dict[str, str] | None = None, extra_keep: set[str] | frozenset[str] = frozenset()
+) -> dict[str, str]:
+    """Env for adapter subprocesses: redacted secrets, but the RepoCiv runtime
+    vars the mission prompt tells the agent about (bridge URL + token) do get
+    through — spawned agents are first-class citizens of the dashboard."""
+    env = redact_env_for_spawn(parent_env, extra_keep={*extra_keep, "REPOCIV_TOKEN"})
+    env["REPOCIV_BRIDGE_URL"] = _agent_paths.repociv_bridge_url()
+    return env
+
+
 
 def resolve_absolute_file_path(repo_path: str, file_path: str) -> str:
     return _agent_paths.resolve_absolute_file_path(
@@ -441,6 +454,7 @@ def run_agent(unit_id: str, city_id: str, mission: str, agent_type: str = "hero"
         prompt_tokens=tokens_in,
         completion_tokens=tokens_out,
         agent=unit_id,
+        city=city_id,
     )
     # H2: terminal events carry who ran it, with what, since when and the
     # (estimated) token cost, so the ledger stops reading SYSTEM/0 s/0 tokens.
@@ -619,6 +633,13 @@ def _execute_streaming(unit_id: str, mission_id: str, mission: str,
         return _run_opencode_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
                                        model=model or provider, harness_ref=harness_ref)
 
+    # DEVIN bypass: always direct to the Devin CLI regardless of harness selector
+    if base == "DEVIN":
+        send_to_repociv({"type": "log", "msg": f"[{unit_id}] harness: devin (bypass)", "level": "info"})
+        _record_execution_identity(unit_id, mission_id, "devin", config, model=model)
+        return _run_devin_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
+                                    model=model or provider)
+
     # ── 3-layer dispatch: harness → provider → model ──────────────────────────
     # If the user selected a specific harness, use it directly.
     # The provider+model are passed through to the harness runner so it can
@@ -647,6 +668,12 @@ def _execute_streaming(unit_id: str, mission_id: str, mission: str,
             _record_execution_identity(unit_id, mission_id, "opencode", config, model=model)
             return _run_opencode_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
                                            model=model or provider, harness_ref=harness_ref)
+        if harness == "devin":
+            # No cascade on a missing binary: falling through to hermes would
+            # answer as if Devin had run. _run_devin_streaming reports the error.
+            _record_execution_identity(unit_id, mission_id, "devin", config, model=model)
+            return _run_devin_streaming(unit_id, mission_id, mission, config, working_dir, city_id,
+                                        model=model or provider)
         if harness == "hermes":
             # Check profile first: agents with a profile need HERMES_HOME
             # pointing at their profile dir, not the HTTP gateway which always
@@ -821,6 +848,14 @@ def _has_opencode() -> bool:
     return _find_opencode() is not None
 
 
+def _find_devin() -> str | None:
+    return cli_discovery.find_devin()
+
+
+def _has_devin() -> bool:
+    return _find_devin() is not None
+
+
 def _find_hermes_cli() -> str | None:
     return cli_discovery.find_hermes_cli()
 
@@ -880,6 +915,9 @@ from server.harness_runners import (  # noqa: E402,F401  (re-exported; moved out
     _run_openclaw_streaming,
     _run_opencode_streaming,
     _run_codex_streaming,
+    _devin_args,
+    _devin_turn,
+    _run_devin_streaming,
     _QUICK_CHAT_MAX_CHARS,
     _ACTION_VERBS_RE,
     _is_quick_chat_message,

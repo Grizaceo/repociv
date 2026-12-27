@@ -6,7 +6,8 @@ You are inside the **RepoCiv** repository, a Civilization V-style hexagonal dash
 **What this is:** A single-user alpha dashboard for a local agent workspace. It visualizes `~/.hermes/workspace/repos/` as cities, agents as units, and processes as buildings on a hex grid.
 **Stack:** TypeScript + Vite (Canvas 2D + WebGL/Three.js) · Python HTTP bridge · DuckDB ledger
 **Owner:** RepoCiv maintainers
-**Version:** v0.1.0 alpha — scope frozen until dogfooding says otherwise.
+**Version:** v0.1.0 alpha (la de `package.json`; `docs/SCOPE.md` versiona el
+documento de scope aparte) — scope frozen until dogfooding says otherwise.
 
 Key files to know about:
 - `README.md` — full overview, architecture, hotkeys
@@ -22,7 +23,7 @@ When working here, do NOT assume you are in the Hermes upstream repo. You are in
 RepoCiv expone su bridge como un **MCP server por stdio** (`server/mcp_server.py`).
 Esto permite que otras ventanas de Claude Code, Cursor o Codex CLI operen el dashboard como agentes externos.
 
-- 42 tools cubriendo 15 dominios del bridge con tools MCP (agents, external agents, commands, approvals, pending, context, GPU, providers, tasks, directives, events, WebSocket, wonders, graph-relations, foreign-relations)
+- 45 tools cubriendo 16 dominios del bridge con tools MCP (agents, external agents, commands, approvals, pending, context, GPU, providers, tasks, kanban, directives, events, WebSocket, wonders, graph-relations, foreign-relations)
 - Tools `[MUTATES]` requieren `REPOCIV_TOKEN`; read-only no requieren token
 - Los approvals del bridge **no se bypasean** — `command_submit` con `risk=high` cae en cola igual que desde la UI
 

@@ -1,9 +1,11 @@
 // ─── RepoCiv — City Panel ─────────────────────────────────────────────────────
 import type { City, Building, Tile } from '../types.ts';
+import type { Mission } from '../game.ts';
 import { trapFocus } from './focusTrap.ts';
 import { getLatestNews, markNewsAsRead } from '../bridge.ts';
 import { trackCityVisit } from './analytics.ts';
 import { escapeHtml } from './escapeHtml.ts';
+import { cityRepoRef } from './chat/panel.ts';
 
 let _cityPanelCleanup: (() => void) | null = null;
 
@@ -34,7 +36,12 @@ const SKILL_LABEL: Record<string, string> = {
   broken: '✗ Roto',
 };
 
-export function openCityPanel(city: City, activeBuildings: Building[], tile?: Tile) {
+export function openCityPanel(
+  city: City,
+  activeBuildings: Building[],
+  tile?: Tile,
+  lastMission?: Mission | null,
+) {
   const panel = document.getElementById('city-panel');
   if (!panel) return;
   // Count cold opens AND city→city switches, but not same-city data refreshes
@@ -82,41 +89,46 @@ export function openCityPanel(city: City, activeBuildings: Building[], tile?: Ti
     setText('city-res-prod', activeBuildings.length.toString());
   }
 
-  // Active buildings → missions list
+  // Active buildings → missions list, then the last finished mission
   const missionsEl = document.getElementById('city-missions-list');
   if (missionsEl) {
+    const lastMissionHtml = lastMission
+      ? `<div class="city-item" style="color:var(--text-dim)" title="Última misión terminada">${lastMission.status === 'complete' ? '✓' : '✗'} ${escapeHtml(lastMission.questName)}</div>`
+      : '';
     if (activeBuildings.length === 0) {
       missionsEl.innerHTML =
+        lastMissionHtml ||
         '<div class="city-item" style="color:var(--text-dim)">Sin misiones activas</div>';
     } else {
-      missionsEl.innerHTML = activeBuildings
-        .map((b) => {
-          const icon = b.state === 'complete' ? '✓' : b.state === 'failed' ? '✗' : '◉';
-          const color =
-            b.state === 'complete'
-              ? 'var(--civ-food)'
-              : b.state === 'failed'
-                ? 'var(--civ-happiness)'
-                : 'var(--text-primary)';
-          const pct = b.state === 'building' ? ` (${Math.round(b.progress)}%)` : '';
-          return `<div class="city-item" style="color:${color}" title="${escapeHtml(b.name)}${pct}">${icon} ${escapeHtml(b.name)}${pct}</div>`;
-        })
-        .join('');
+      missionsEl.innerHTML =
+        activeBuildings
+          .map((b) => {
+            const icon = b.state === 'complete' ? '✓' : b.state === 'failed' ? '✗' : '◉';
+            const color =
+              b.state === 'complete'
+                ? 'var(--civ-food)'
+                : b.state === 'failed'
+                  ? 'var(--civ-happiness)'
+                  : 'var(--text-primary)';
+            const pct = b.state === 'building' ? ` (${Math.round(b.progress)}%)` : '';
+            return `<div class="city-item" style="color:${color}" title="${escapeHtml(b.name)}${pct}">${icon} ${escapeHtml(b.name)}${pct}</div>`;
+          })
+          .join('') + lastMissionHtml;
     }
   }
 
   // Async: fetch real git + files data
-  void fetchCityGit(city.name);
-  void fetchCityFiles(city.name);
+  void fetchCityGit(city);
+  void fetchCityFiles(city);
 }
 
-async function fetchCityGit(repoName: string) {
+async function fetchCityGit(city: City) {
   const gitDetailsEl = document.getElementById('city-git-details');
   if (!gitDetailsEl) return;
   gitDetailsEl.innerHTML =
     '<div class="city-item" style="color:var(--text-dim)">cargando git…</div>';
   try {
-    const res = await fetch(`/api/git/${encodeURIComponent(repoName)}`);
+    const res = await fetch(`/api/git/${encodeURIComponent(cityRepoRef(city))}`);
     if (!res.ok) {
       setText('city-git-branch', '—');
       setText('city-git-status', 'sin git');
@@ -155,12 +167,12 @@ async function fetchCityGit(repoName: string) {
   }
 }
 
-async function fetchCityFiles(repoName: string) {
+async function fetchCityFiles(city: City) {
   const filesEl = document.getElementById('city-files-list');
   if (!filesEl) return;
 
   // Interceptar la ciudad CDAILY para mostrar el feed en lugar de archivos
-  if (repoName.toLowerCase() === 'cdaily') {
+  if (city.name.toLowerCase() === 'cdaily') {
     filesEl.innerHTML =
       '<div class="city-item" style="color:var(--text-dim)">Leyendo feed de noticias...</div>';
     try {
@@ -191,7 +203,7 @@ async function fetchCityFiles(repoName: string) {
         btn.addEventListener('click', async () => {
           const id = parseInt(btn.getAttribute('data-id') ?? '0', 10);
           if (id && (await markNewsAsRead(id))) {
-            fetchCityFiles('cdaily');
+            fetchCityFiles(city);
           }
         });
       });
@@ -205,7 +217,7 @@ async function fetchCityFiles(repoName: string) {
   filesEl.innerHTML =
     '<div class="city-item" style="color:var(--text-dim)">cargando archivos…</div>';
   try {
-    const res = await fetch(`/api/files/${encodeURIComponent(repoName)}`);
+    const res = await fetch(`/api/files/${encodeURIComponent(cityRepoRef(city))}`);
     if (!res.ok) {
       filesEl.innerHTML = '<div class="city-item" style="color:var(--text-dim)">—</div>';
       return;

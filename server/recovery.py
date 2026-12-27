@@ -440,6 +440,3 @@ def _build_view_logs(
         "explanation": explanations.get(reason, explanations["unknown"]),
         "available_modes": available_modes,
     }
-
-
-# ─── Session / Run-state aware recovery (P1 enrichment) ──────────────────────

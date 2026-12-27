@@ -92,9 +92,9 @@ curl "http://127.0.0.1:5274/api/graph-relations?repoId=repociv&limit=5"
 curl "http://127.0.0.1:5274/api/foreign/repo-profile?repoPath=/path/to/workspace/repociv"
 ```
 
-## Tools disponibles (42 tools, 15 dominios con tools MCP)
+## Tools disponibles (45 tools, 16 dominios con tools MCP)
 
-> Conteo verificado 2026-09-19 contra `server/mcp_server.py`: 42 funciones decoradas con `@mcp.tool()` (el "44" anterior estaba mal: eran 41 antes de `external_agents_list`). La sección "Subagents" abajo lista endpoints del bridge sin tools MCP dedicadas (no se cuenta como dominio MCP).
+> Conteo verificado 2026-10-31 contra `server/mcp_server.py`: 45 funciones decoradas con `@mcp.tool()`. La sección "Subagents" abajo lista endpoints del bridge sin tools MCP dedicadas (no se cuenta como dominio MCP).
 
 ### Agents — estado del imperio
 | Tool | Descripción |
@@ -165,6 +165,13 @@ curl "http://127.0.0.1:5274/api/foreign/repo-profile?repoPath=/path/to/workspace
 | `tasks_list` | Tareas de orquestación P3 activas |
 | `task_get(repo, issue_id)` | Estado de tarea específica |
 | `task_cancel(repo, issue_id)` | **[MUTATES]** Cancela tarea P3 |
+
+### Kanban — tableros Hermes `[MUTATES parcial]`
+| Tool | Descripción |
+|------|-------------|
+| `kanban_boards` | Todos los tableros en disco con conteos por columna |
+| `kanban_board(slug?)` | Un tablero agrupado por columnas; slug vacío → tablero activo |
+| `kanban_board_create(slug, name, project_path)` | **[MUTATES]** Crea tablero de proyecto vía CLI hermes (no cambia el board activo) |
 
 ### Directives `[MUTATES parcial]`
 | Tool | Descripción |

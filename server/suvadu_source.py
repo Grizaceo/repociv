@@ -10,7 +10,7 @@ import time
 from dataclasses import replace
 from typing import Any, Callable, Protocol
 
-from server import transcript_work
+from server import claude_transcript, transcript_work
 from server.suvadu_parse import (
     _CHAT_ROLES,
     _EVENT_PAGE,
@@ -186,6 +186,13 @@ class SuvaduSource:
 
     def chat(self, obs: Observation, *, limit: int) -> dict[str, Any]:
         """Last ``limit`` prompts/responses, paging back from the end."""
+        if obs.agent.lower() in ("claude", "claude-code"):
+            path = self._transcript(obs)
+            if path:
+                try:
+                    return claude_transcript.read_chat(path, limit=limit)
+                except OSError:
+                    pass
         session_id = obs.session_id
         try:
             head = json.loads(self._run(["agent", "session", session_id, "--limit", "1"]))

@@ -1,21 +1,17 @@
 // ─── RepoCiv — Main Entry Point ───────────────────────────────────────────────
 
 import './styles/index.css';
-import {
-  generateWorld,
-  reconnectCities,
-  addCityToWorld,
-  removeCityFromWorld,
-  fetchScannedRepos,
-  syncWorldWonders,
-} from './map.ts';
-import { type ScannedRepo } from './map.ts';
+import { generateWorld, reconnectCities, removeCityFromWorld, syncWorldWonders } from './map.ts';
 import { Renderer } from './renderer.ts';
 import { BridgeEvents } from './bridge.ts';
 import { ensureWondersUp, isAutoStartWondersEnabled } from './wonders/wonderLauncher.ts';
 import { GameState } from './game.ts';
 
-import { DEFAULT_USER_UNIT_ID, DEFAULT_USER_UNIT_NAME } from './boot/firstUnit.ts';
+import {
+  DEFAULT_USER_UNIT_ID,
+  DEFAULT_USER_UNIT_NAME,
+  getFirstUserUnit,
+} from './boot/firstUnit.ts';
 import { showToast } from './boot/toast.ts';
 import {
   showUnitPanel,
@@ -41,30 +37,47 @@ import { refreshCityList } from './ui/constructionPanel.ts';
 import { wireHUD, selectHero } from './ui/hudWiring.ts';
 import { bindRts } from './ui/rtsWiring.ts';
 import { nextSessionUnitId, spawnAcceptedSession } from './ui/hudWiring/spawn.ts';
-import { buildAgentSessionCommand } from './ui/agentSessionStart.ts';
+import { buildAgentSessionCommand, buildHerdrLaunchCommand } from './ui/agentSessionStart.ts';
 import { bindChatAgentLocator } from './ui/chat/panel.ts';
 import { bindWorkingUnitsToGameState } from './ui/chat/state.ts';
 import { mountLayerToggle } from './ui/layerToggle.ts';
 import { agentLocation } from './ui/agentLocation.ts';
-import { subscribeExternalSessionDirectory } from './ui/externalSessionDirectory.ts';
+import {
+  externalSessionSnapshot,
+  subscribeExternalSessionDirectory,
+} from './ui/externalSessionDirectory.ts';
 import { bindAgentAttentionStrip } from './ui/agentAttentionStrip.ts';
-import { bindAgentsPanel, openExternalAgentChat, toggleAgentsPanel } from './ui/agentsPanel.ts';
+import { bindSpawnRail } from './ui/spawnRail.ts';
+import {
+  bindAgentsPanel,
+  focusOwnChat,
+  openExternalAgentChat,
+  toggleAgentsPanel,
+} from './ui/agentsPanel.ts';
+import { bindApprovalPanel } from './ui/approvalPanel.ts';
 import { isExternalAgentUnit } from './externalAgents.ts';
 import { initHudMode } from './ui/hudMode.ts';
 import { initHudWindows, mountHudWindow } from './ui/hudWindow.ts';
 import { initUnitPanelDock } from './ui/unitPanelDock.ts';
 import { initCommandPalette } from './ui/commandPalette.ts';
 import { registerHudCommands } from './ui/hudWiring/commands.ts';
+import { wireSelection } from './ui/hudWiring/selection.ts';
+import { wireCityEvents } from './ui/hudWiring/cityEvents.ts';
+import { wireLocalView } from './ui/hudWiring/localView.ts';
+import { showDirectivePreview, showContextMenu, showDragTooltip } from './ui/spatialPreview.ts';
 import { sendCommand } from './commandBus.ts';
+import { tileInspectedCommand } from './commandDrafts.ts';
+import { recordGesture } from './directiveLearner.ts';
 import { clearChat } from './ui/chat.ts';
 import { openOnboardingPanel } from './ui/onboardingGate.ts';
 import { mountHermesStatusBanner } from './ui/hermesStatusBanner.ts';
 import { sharedIdleFinder } from './ui/idleAgentFinder.ts';
-import { setRendererRef, setOnCityAddedCb, setOnCityDeletedCb } from './ui/constructionPanel.ts';
+import { setRendererRef, notifyTilePicked, setOnCityDeletedCb } from './ui/constructionPanel.ts';
 
 import { getStoredEraLabel } from './ui/eraSystem.ts';
 import { logEvent } from './ui/hud.ts';
 import { trackPanelOpen } from './ui/analytics.ts';
+import { initBubbleLayer } from './ui/actionBubbles.ts';
 import { bindOrdenDeBatalla } from './ui/ordenDeBatalla.ts';
 import { bindSubagentSessionPanel } from './ui/subagentSessionPanel.ts';
 import { bindSlashCommandState } from './ui/chat/slashCommands.ts';
@@ -74,14 +87,15 @@ import { downloadAtlas } from './hexRenderer.ts';
 import { installDebugApi } from './boot/debugApi.ts';
 import { finishLoadingScreen } from './boot/loadingScreen.ts';
 import { loadWebFonts } from './boot/webFonts.ts';
-import { wireCityFocus } from './boot/cityFocus.ts';
-import { wireLocalView } from './boot/localViewWiring.ts';
+import type { City } from './types.ts';
 
 // ─── Bootstrap ───────────────────────────────────────────────────────────────
 
 async function bootstrap() {
   // Global error handlers for capturing unhandled errors (e.g., merge folder errors)
   window.onerror = (msg, source, lineno, colno, error) => {
+    // A browser notice, not a failure: the notification arrives a frame later.
+    if (typeof msg === 'string' && msg.startsWith('ResizeObserver loop')) return;
     // eslint-disable-next-line no-console
     console.error('[Global Error]', { msg, source, lineno, colno, error: error?.stack });
     let el = document.getElementById('global-error-toast');
@@ -196,19 +210,8 @@ async function bootstrap() {
   const state = new GameState(world);
   state.start();
 
-  // Set up dynamic city add/delete callbacks from constructionPanel
-  setOnCityAddedCb(async (repo: ScannedRepo, coord) => {
-    // Fetch repo data to get population, terrain, etc.
-    const repos = await fetchScannedRepos();
-    const repoData = repos.find((r) => r.path === repo.path) ?? repo;
-    // Add city to world
-    addCityToWorld(state.world, repoData, coord);
-    // Reconnect cities to ensure pathfinding works
-    await reconnectCities(state.world);
-    // Notify state update to refresh UI/renderer
-    state.notifyUpdate();
-  });
-
+  // Set up the dynamic city-delete callback from constructionPanel. City ADD
+  // goes through renderer.foundRepoCity (constructionPanel.placePickedCity).
   setOnCityDeletedCb((repoPath: string) => {
     // Remove city from world
     const removed = removeCityFromWorld(state.world, repoPath);
@@ -476,9 +479,73 @@ async function bootstrap() {
     }
   });
 
-  await wireCityFocus({ state, renderer, bridge });
+  function _enterLocalViewForCity(city: City): void {
+    // No bridge command here. Entering a sector is a view change, not an intent
+    // the executor acts on: `enter_local` is not in CommandType and carries no
+    // `target`, so every entry fired a rejected command and surfaced
+    // "WS command rejected: Missing required fields: {'target'}" to the user.
+    // The local world is built client-side from GET /api/files/<repoId>.
+    state.enterLocalView(city.id).catch(() => state.enterLocalViewMock(city.id));
+    initBubbleLayer();
+    // Any wonder that is open follows us into the local view.
+    void import('./ui/wonderVignette.ts').then((m) => m.pushContextToOpenWonder('local'));
+  }
 
-  await wireLocalView({ state, renderer, bridge });
+  wireSelection({ renderer, state, bridge });
+  wireCityEvents({
+    renderer,
+    state,
+    enterLocalViewForCity: _enterLocalViewForCity,
+    getFirstUserUnit,
+  });
+
+  renderer.onTileInspect = (cityName, coord, repoPath) => {
+    void sendCommand(tileInspectedCommand(cityName, coord, repoPath));
+  };
+  renderer.onEmptyTileClick = (coord) => {
+    notifyTilePicked(coord);
+  };
+
+  // ─── Fase 5: Spatial gestures → preview card → command bus ──────────────────
+  renderer.onSpatialGesture = (directive, screenPos) => {
+    showDirectivePreview(
+      directive,
+      screenPos,
+      (draft) => {
+        void sendCommand(draft).then((res) => {
+          if (res.ok) {
+            void recordGesture({
+              commandId: res.commandId,
+              gesture: directive.gesture,
+              agentId: String(draft.payload?.['unit'] ?? DEFAULT_USER_UNIT_ID),
+              cmdType: draft.type,
+              target: draft.target,
+            });
+          }
+        });
+      },
+      () => {},
+    );
+  };
+  renderer.onContextMenu = (items, screenPos) => {
+    showContextMenu(items, screenPos, (draft) => {
+      void sendCommand(draft);
+    });
+  };
+
+  // ─── Fase 9: Drag tooltip with suggestion autocomplete ─────────────────────
+  renderer.onDragUpdate = (gesture, agentId, screenPos, dropTarget) => {
+    showDragTooltip(gesture, agentId, screenPos, dropTarget);
+  };
+
+  wireLocalView({
+    renderer,
+    state,
+    bridge,
+    enterLocalViewForCity: _enterLocalViewForCity,
+    getFirstUserUnit,
+    showToast,
+  });
 
   // Spawn MAIN as the default hero, near the capital if present.
   // MAIN's runtime identity is configured by the onboarding step (PR 2):
@@ -517,10 +584,46 @@ async function bootstrap() {
     const unit = state.getUnit(unitId);
     if (unit) locateAgent(agentLocation(unit, state.world.cities));
   });
+  // "Ir al chat" on approval items: resolve the ref (unit id or session id)
+  // against the existing stores and reuse the session navigation flows.
+  bindApprovalPanel({
+    gotoChat: (ref) => {
+      if (!ref) return false;
+      const unit = state.getUnit(ref);
+      if (unit) {
+        locateAgent(agentLocation(unit, state.world.cities));
+        if (isExternalAgentUnit(unit.id)) openExternalAgentChat(unit.id);
+        else focusOwnChat(unit.id);
+        return true;
+      }
+      const row = externalSessionSnapshot()?.find(
+        (r) => r.sessionId === ref || r.unit === ref || r.agent === ref,
+      );
+      if (row) {
+        openExternalAgentChat(row.sessionId);
+        const extUnit = row.unit ? state.getUnit(row.unit) : undefined;
+        if (extUnit) locateAgent(agentLocation(extUnit, state.world.cities));
+        return true;
+      }
+      return false;
+    },
+  });
   bindAgentsPanel({
     state,
     locate: locateAgent,
     selectOwnUnit: (u) => selectHero(u, renderer, state, bridge),
+    startHerdrSession: async (draft) => {
+      const city = state.world.cities.find((candidate) => candidate.id === draft.cityId);
+      if (!city || city.isCapital || !city.repoPath) {
+        return {
+          ok: false,
+          status: 'rejected',
+          commandId: '',
+          reason: 'La ciudad ya no está disponible para una sesión.',
+        };
+      }
+      return sendCommand(buildHerdrLaunchCommand(draft));
+    },
     startSession: async ({ profile, cityId, mission }) => {
       const city = state.world.cities.find((candidate) => candidate.id === cityId);
       if (!city || city.isCapital || !city.repoPath) {
@@ -545,6 +648,10 @@ async function bootstrap() {
     (unit) => selectHero(unit, renderer, state, bridge),
     () => bridge.batcher.stats(),
   );
+
+  // Click counterpart of the Ctrl+Q/C/X/R/Shift+W spawns: a vertical rail at
+  // the left-center of the HUD, same wizard, same harness registry.
+  bindSpawnRail();
 
   // Keep the unit panel in sync with state; external (Suvadu ext-*) selection
   // routes to the Agents panel instead of the mission composer.

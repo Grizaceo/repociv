@@ -4,9 +4,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from server.routes.core import _error
-
-RouteContext = dict[str, Any]
+from server.routes import RouteContext
+from server.routes import _error
 
 # ─── CDaily Integration routes ────────────────────────────────────────────────
 import sqlite3  # noqa: E402

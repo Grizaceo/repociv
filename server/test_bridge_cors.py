@@ -8,7 +8,14 @@ the class identity of ``WonderLauncherError`` for sibling tests).
 
 from __future__ import annotations
 
+import http.client
+import json
+import threading
+from http.server import ThreadingHTTPServer
+
+from server import bridge
 from server.bridge import _build_allowed_origins
+from server.routes import registry
 
 
 def test_default_local_origins():
@@ -96,6 +103,66 @@ def test_remote_mode_combined_with_extra_origins():
     assert len(out) == 4
 
 
+def test_post_origin_boundary(monkeypatch):
+    token = "test-token-for-origin-boundary"
+    calls = []
+
+    def route(body, _ctx):
+        calls.append(body)
+        return 200, {"ok": True}
+
+    monkeypatch.setattr(bridge, "REPOCIV_TOKEN", token)
+    monkeypatch.setattr(bridge.BridgeHandler, "_rate_limited", lambda self: False)
+    monkeypatch.setitem(registry.POST_EXACT, "/origin-test", route)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), bridge.BridgeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def request(origins, *, body=b"{}", with_token=True, path="/origin-test"):
+        conn = http.client.HTTPConnection(*server.server_address, timeout=2)
+        try:
+            conn.putrequest("POST", path)
+            conn.putheader("Content-Type", "text/plain")
+            conn.putheader("Content-Length", str(len(body)))
+            if with_token:
+                conn.putheader("X-RepoCiv-Token", token)
+            for origin in origins:
+                conn.putheader("Origin", origin)
+            conn.endheaders(body)
+            response = conn.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            conn.close()
+
+    try:
+        allowed = f"http://127.0.0.1:{bridge.REPOCIV_PORT}"
+        for origins in (["https://evil.example"], ["null"], [allowed, allowed]):
+            status, body = request(origins)
+            assert status == 403
+            assert body == {"error": "origin_not_allowed"}
+        assert calls == []
+        conn = http.client.HTTPConnection(*server.server_address, timeout=2)
+        try:
+            conn.putrequest("POST", "/origin-test")
+            conn.putheader("Origin", "https://evil.example")
+            conn.putheader("Content-Length", "100")
+            conn.endheaders()
+            response = conn.getresponse()
+            assert response.status == 403
+            assert json.loads(response.read()) == {"error": "origin_not_allowed"}
+        finally:
+            conn.close()
+        # Rejection precedes token checks, body parsing and the agent-events special case.
+        assert request(
+            ["https://evil.example"], body=b"not json", with_token=False, path="/api/agent-events"
+        ) == (403, {"error": "origin_not_allowed"})
+        assert request([allowed]) == (200, {"ok": True})
+        assert request([]) == (200, {"ok": True})
+        assert calls == [{}, {}]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 # ─── The handler itself ──────────────────────────────────────────────────────
 # The builder tests above never reach BridgeHandler._cors; a handler that
 # echoed any Origin passed the whole suite. These pin the header it sends.
@@ -104,7 +171,6 @@ import urllib.request  # noqa: E402
 
 import pytest  # noqa: E402
 
-from server import bridge  # noqa: E402
 from server.test_bridge_integration import _start_test_server  # noqa: E402
 
 
@@ -163,4 +229,5 @@ def test_auth_off_bridge_only_answers_local_clients(base, monkeypatch, method, h
             status = resp.status
     except urllib.error.HTTPError as err:
         status = err.code
-    assert (status == 401) is refused
+    # Foreign Origin on a POST is stopped before auth (403); DNS rebinding by auth (401).
+    assert (status in (401, 403)) is refused

@@ -25,7 +25,7 @@ def run(monkeypatch, tmp_path):
     monkeypatch.setattr(runner, "_find_opencode", lambda: "/fake/opencode")
     monkeypatch.setattr(runner, "_spatial_context_block", lambda *_args: "spatial")
     monkeypatch.setattr(runner, "_build_stateful_session_id", lambda *_args, **_kwargs: "thread")
-    monkeypatch.setattr(runner, "redact_env_for_spawn", lambda: {"FAKE": "1"})
+    monkeypatch.setattr(runner, "_agent_spawn_env", lambda: {"FAKE": "1"})
 
     def step(name, *args):
         trace.append((name, *args))

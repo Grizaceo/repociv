@@ -1,5 +1,4 @@
-"""GET /api/providers/live: probe each model provider's own API (cached 30 s). Split out of routes/core."""
-
+"""Provider discovery routes and shared error envelopes."""
 from __future__ import annotations
 
 import json as _json_lib
@@ -11,14 +10,12 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-RouteContext = dict[str, Any]
-
+from server.routes import RouteContext
 
 # ─── providers-live cache (avoids blocking the HTTP thread for up to 40s) ─────
 _providers_live_cache: dict | None = None
 _providers_live_ts: float = 0.0
 _PROVIDERS_CACHE_TTL = 30.0
-
 
 def _auth_headers(provider: str) -> dict[str, str]:
     """Return Authorization header for a given provider, if API key is set.
@@ -50,10 +47,7 @@ def _auth_headers(provider: str) -> dict[str, str]:
             return {"Authorization": f"Bearer {token}"}
     return {}
 
-
-def _probe_url(
-    url: str, method: str = "GET", headers: dict | None = None, timeout: int = 5
-) -> list[str]:
+def _probe_url(url: str, method: str = "GET", headers: dict | None = None, timeout: int = 5) -> list[str]:
     """Attempt HTTP request; return list of model IDs or empty on failure."""
     try:
         h: dict[str, str] = headers or {}
@@ -64,7 +58,6 @@ def _probe_url(
             return _extract_model_ids(data, url)
     except Exception:
         return []
-
 
 def _extract_model_ids(data: Any, url: str) -> list[str]:
     """Extract model ID strings from various API response shapes."""
@@ -109,7 +102,6 @@ def _extract_model_ids(data: Any, url: str) -> list[str]:
 
     return ids
 
-
 def get_providers_live(ctx: "RouteContext") -> tuple[int, Any]:
     """Fetch live model reachability from each provider's own API.
 
@@ -143,12 +135,12 @@ def get_providers_live(ctx: "RouteContext") -> tuple[int, Any]:
     # `_auth_headers` (above) for backward compat with persisted state.
     _PROVIDER_MODEL_ENDPOINTS = {
         "ollama-cloud": "https://api.ollama.com/v1/models",
-        "openrouter": "https://openrouter.ai/api/v1/models",
-        "openai-api": "https://api.openai.com/v1/models",
-        "anthropic": "https://api.anthropic.com/v1/models",
-        "deepseek": "https://api.deepseek.com/v1/models",
-        "xai": "https://api.x.ai/v1/models",
-        "nvidia": "https://integrate.api.nvidia.com/v1/models",
+        "openrouter":   "https://openrouter.ai/api/v1/models",
+        "openai-api":   "https://api.openai.com/v1/models",
+        "anthropic":    "https://api.anthropic.com/v1/models",
+        "deepseek":     "https://api.deepseek.com/v1/models",
+        "xai":          "https://api.x.ai/v1/models",
+        "nvidia":       "https://integrate.api.nvidia.com/v1/models",
     }
     # Auto-extend from any provider declared in ~/.hermes/config.yaml with
     # a base_url ending in /v1 — that gives live probe for user-added
@@ -156,7 +148,6 @@ def get_providers_live(ctx: "RouteContext") -> tuple[int, Any]:
     # YAML doesn't expose a base_url for that provider.
     try:
         from server.provider_registry import _read_hermes_yaml
-
         _yaml_providers = (_read_hermes_yaml() or {}).get("providers", {}) or {}
         for _pid, _pcfg in _yaml_providers.items():
             if _pid in _PROVIDER_MODEL_ENDPOINTS:
@@ -193,7 +184,6 @@ def get_providers_live(ctx: "RouteContext") -> tuple[int, Any]:
 
     # ── 4. Merge with static provider registry ──
     from server.provider_registry import _get_chat_config, _hermes_models_payload
-
     chat_cfg = _get_chat_config()
     static_providers = {p["id"]: p for p in chat_cfg["providers"]}
 
@@ -232,23 +222,19 @@ def get_providers_live(ctx: "RouteContext") -> tuple[int, Any]:
         known_ids = {m["id"] for m in models}
         for mid in live_ids:
             if mid not in known_ids:
-                models.append(
-                    {"id": mid, "name": mid, "harnesses": ["hermes", "openclaw"], "reachable": True}
-                )
+                models.append({"id": mid, "name": mid, "harnesses": ["hermes", "openclaw"], "reachable": True})
 
-        providers_out.append(
-            {
-                "id": pid,
-                "name": p["name"],
-                "available": p["available"],
-                "configured": p.get("configured", False),
-                "defaultModel": p["defaultModel"],
-                "models": models,
-                "env": p.get("env", ""),
-                "hermesReachable": hermes_reachable,
-                "liveModelCount": len(live_ids),
-            }
-        )
+        providers_out.append({
+            "id": pid,
+            "name": p["name"],
+            "available": p["available"],
+            "configured": p.get("configured", False),
+            "defaultModel": p["defaultModel"],
+            "models": models,
+            "env": p.get("env", ""),
+            "hermesReachable": hermes_reachable,
+            "liveModelCount": len(live_ids),
+        })
 
     response: dict = {
         "defaultProvider": chat_cfg["defaultProvider"],

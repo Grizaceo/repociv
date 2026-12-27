@@ -163,6 +163,99 @@
   display: flex;
 }
 
+#agent-window {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+#agent-window.hidden {
+  display: none;
+}
+.agent-window-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--ui-text);
+  border-bottom: 1px solid var(--ui-border);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+}
+.agent-window-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-gold-bright);
+}
+.agent-window-place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-window-header button {
+  flex-shrink: 0;
+  align-self: center;
+}
+#agent-window button {
+  font-family: var(--font-ui);
+}
+#agent-window .agents-compose-send:not(:disabled):hover {
+  background: var(--ui-gold);
+  color: var(--ui-dark);
+}
+#agent-window .agents-compose-send:focus-visible {
+  outline: 2px solid var(--ui-gold-bright);
+  outline-offset: 2px;
+}
+.agent-window-log {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  user-select: text;
+}
+.agent-window-log .chat-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-window-delivery {
+  color: var(--ui-text-dim);
+  font-size: 10px;
+  margin-top: 5px;
+}
+.agent-window-notice {
+  padding: 8px;
+  color: var(--ui-gold-bright);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+}
+.agent-window-notice.hidden {
+  display: none;
+}
+.agent-window-input-row {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--ui-border);
+}
+.agent-window-input {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  font: 12px var(--font-mono);
+  padding: 5px 8px;
+}
+
 /* Chat tab */
 #chat-messages {
   flex: 1 1 auto;
@@ -176,9 +269,6 @@
 #chat-messages .chat-msg,
 #git-info,
 #files-info,
-#city-overview,
-#city-districts,
-#city-buildings,
 #event-log {
   user-select: text;
 }
@@ -669,4 +759,56 @@
 }
 .file-row:hover {
   background: rgba(200, 168, 75, 0.1);
+}
+
+/* Agent session ficha (Unidad tab) + off-map offer (Manuscritos/Archivos) */
+#agent-unit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--ui-text);
+}
+#agent-unit-card.hidden {
+  display: none;
+}
+.agent-card-title {
+  font-weight: 700;
+  color: var(--ui-gold-bright);
+}
+.agent-card-meta {
+  color: var(--ui-text-dim, #9a8f7a);
+}
+.agent-card-line {
+  display: flex;
+  gap: 8px;
+}
+.agent-card-key {
+  min-width: 90px;
+  color: var(--ui-text-dim, #9a8f7a);
+}
+.agent-card-actions,
+.agent-add-repo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agent-card-empty {
+  color: var(--ui-text-dim, #9a8f7a);
+}
+.agent-offmap-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-gold-bright);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+}
+.agent-offmap-text {
+  margin: 0;
 }

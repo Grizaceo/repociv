@@ -11,6 +11,7 @@ import {
   undoFoundCity,
   undoPaintHex,
   undoRemoveCity,
+  type ScannedRepo,
 } from '../map.ts';
 import { pushMapEdit } from '../mapEditHistory.ts';
 import { applyNationsToWorld, assignCityToNation, cityKey, getNationStore } from '../nations.ts';
@@ -112,8 +113,13 @@ export function eraseAt(r: Renderer, coord: Axial): void {
 export function placeRepoAt(r: Renderer, coord: Axial): void {
   const repo = r._mapEditorRepo;
   if (!repo) return;
+  foundRepoCity(r, repo, coord);
+}
+
+/** Found a city for `repo` on `coord`; shared by the editor and add-to-map. */
+export function foundRepoCity(r: Renderer, repo: ScannedRepo, coord: Axial): boolean {
   const found = foundCityOp(r.state.world, repo, coord, { record: true });
-  if (!found) return;
+  if (!found) return false;
   let current = found;
   // Units that appeared in the new city leave through GameState on undo and
   // come back on redo (removeCityFromWorld alone would leave them in unitMap).
@@ -144,4 +150,10 @@ export function placeRepoAt(r: Renderer, coord: Axial): void {
   clearMapEditorRepoSelection();
   invalidatePathCache();
   r.state.notifyUpdate();
+  window.dispatchEvent?.(
+    new CustomEvent('repociv:city-founded', {
+      detail: { repoPath: repo.repoPath ?? repo.path },
+    }),
+  );
+  return true;
 }

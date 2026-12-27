@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -59,6 +60,61 @@ def dispatch_command(
     subagent_request_dispatch: Callable[..., dict[str, Any]],
 ) -> None:
     payload = cmd.payload
+
+    if cmd.type == "herdr_launch":
+        from server import herdr_launches, herdr_runtime
+
+        kind = str(payload["kind"])
+        city = str(payload["city"])
+        mission = str(payload.get("mission") or "")
+        cwd = str(payload["repoPath"])
+        entry: dict[str, Any] = {
+            "state": "starting", "reason": None, "terminalId": "", "paneId": "",
+            "kind": kind, "cityId": city, "name": "", "missionDelivery": None,
+        }
+
+        def publish() -> None:
+            snapshot = herdr_launches.put(cmd.id, entry)
+            send_to_repociv({"type": "herdr_launch", "commandId": cmd.id, **snapshot})
+
+        def on_pane(pane_id: str, terminal_id: str) -> None:
+            entry.update(paneId=pane_id, terminalId=terminal_id)
+            publish()
+
+        publish()
+        try:
+            result = herdr_runtime.launch(
+                kind, city_id=city, cwd=cwd, label=os.path.basename(os.path.normpath(cwd)), on_pane=on_pane,
+            )
+        except Exception:
+            if entry["paneId"]:
+                entry.update(state="unknown", reason="launch_unconfirmed")
+            else:
+                entry.update(state="failed", reason="launch_failed")
+            if mission:
+                entry["missionDelivery"] = {"state": "refused", "reason": "agent_not_ready"}
+        else:
+            entry.update(state=result.state, reason=result.reason, terminalId=result.terminal_id,
+                         paneId=result.pane_id, name=result.name)
+            if result.state == "ready" and not result.instance:
+                entry.update(state="failed", reason="server_changed")
+            if mission:
+                if entry["state"] == "ready":
+                    try:
+                        delivery = asyncio.run(herdr_runtime.submit(
+                            result.pane_id, mission, expect_agent=kind, instance=result.instance,
+                        ))
+                        entry["missionDelivery"] = delivery.to_dict()
+                    except Exception:
+                        entry["missionDelivery"] = {"state": "failed", "reason": "submit_failed"}
+                else:
+                    entry["missionDelivery"] = {"state": "refused", "reason": "agent_not_ready"}
+        publish()
+        if entry["state"] == "failed":
+            event_record_failed(cmd.id, str(entry["reason"]))
+        else:
+            event_record_completed(cmd.id, f"herdr launch {entry['state']}")
+        return
 
     agent_command_types = {
         'unit_command', 'execute_agent', 'inspect_repo', 'read_file',
@@ -123,14 +179,14 @@ def dispatch_command(
         return
 
     if cmd.type == 'subagent_dispatch':
-        result = subagent_request_dispatch(
+        dispatch = subagent_request_dispatch(
             parent_mission_id=str(payload.get('parentMissionId', '')),
             parent_unit=str(payload.get('parentUnit', cmd.target)),
             kind=str(payload.get('kind', 'generalPurpose')),
             label=str(payload.get('label', '')),
             harness=str(payload.get('harness', '')),
         )
-        event_record_failed(cmd.id, result.get('error', 'not_implemented'))
+        event_record_failed(cmd.id, dispatch.get('error', 'not_implemented'))
         send_to_repociv({
             'type': 'log',
             'msg': '[swarm] subagent_dispatch no implementado (fase 2)',
@@ -221,11 +277,11 @@ def dispatch_command(
             event_record_failed(cmd.id, 'task_run requires issueId in payload')
             return
         try:
-            result = task_run(repo, issue_id)
-            event_record_completed(cmd.id, json.dumps({'phase': result.get('phase'), 'repo': repo, 'issueId': issue_id}))
+            outcome = task_run(repo, issue_id)
+            event_record_completed(cmd.id, json.dumps({'phase': outcome.get('phase'), 'repo': repo, 'issueId': issue_id}))
             send_to_repociv({
                 'type': 'task_complete', 'repo': repo, 'issueId': issue_id,
-                'phase': result.get('phase'), 'missionId': cmd.id,
+                'phase': outcome.get('phase'), 'missionId': cmd.id,
             })
         except Exception as e:
             event_record_failed(cmd.id, str(e))

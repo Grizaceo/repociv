@@ -7,22 +7,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from server.routes import RouteContext
+from server.routes import _error
 from server.routes import health as _health_routes
 from server.routes import profile_registry as _profile_routes
-
-RouteContext = dict[str, Any]
-
-from server.routes.providers_live import (  # noqa: E402,F401  (re-exported; moved out of this module)
-    _auth_headers,
-    _probe_url,
-    _extract_model_ids,
-    get_providers_live,
-)
-
-def _error(status: int, error: str, cause: str, hint: str) -> tuple[int, dict]:
-    """Return a structured error envelope: {error, cause, hint}."""
-    return status, {"error": error, "cause": cause, "hint": hint}
-
 
 # Module-level indirection (R05) so tests can stub the diagnostic source.
 _build_identity = None
@@ -32,163 +20,6 @@ def get_health(ctx: "RouteContext") -> tuple[int, Any]:
     return _health_routes.get_health(
         ctx, identity_source=lambda: _build_identity, now=lambda: time.time(),
     )
-
-def get_external_agents(ctx: "RouteContext") -> tuple[int, Any]:
-    """GET /api/external-agents — Suvadu / Hermes agent sessions (metadata only)."""
-    from server import suvadu_tracker as _suvadu
-    return 200, _suvadu.snapshot()
-
-def get_external_agent_sessions(ctx: "RouteContext") -> tuple[int, Any]:
-    """GET /api/external-agents/sessions — every recent session, active or not."""
-    from server import suvadu_tracker as _suvadu
-    return 200, _suvadu.sessions()
-
-def get_own_sessions(ctx: "RouteContext") -> tuple[int, Any]:
-    """GET /api/own-sessions — RepoCiv's own sessions on disk + liveness."""
-    from server import own_sessions as _own
-    return 200, _own.snapshot()
-
-def post_own_session_close(body: Any, ctx: "RouteContext") -> tuple[int, Any]:
-    """POST /api/own-sessions/<unit>/close — retire the session's map unit.
-
-    Explicit user action only: marks the canonical ``status: closed`` so the
-    next snapshot reports the unit as closed (and the client despawns it).
-    Never infers closure from liveness — an idle conversation is not a dead
-    one (resumable-chat model, docs/plans/2026-09-19-hud-agentes-y-sesiones.md).
-    """
-    from server import sessions as _sessions
-
-    unit_id = str((ctx or {}).get("params", {}).get("unit", ""))
-    if not unit_id or not unit_id.replace("-", "").replace("_", "").isalnum():
-        return 400, {"error": "invalid unit id"}
-    canonical = _sessions.get(unit_id)
-    if not isinstance(canonical, dict):
-        return 404, {"error": "no such own session"}
-    data = _sessions.patch(unit_id, status="closed")
-    return 200, {"ok": True, "unit": unit_id, "status": data.get("status", "closed")}
-
-def _resolve_claude_live_cwd(raw_cwd: str, city: str = "") -> str | None:
-    """Resolve and confine a claude-live working directory.
-
-    When workspace roots are configured in repo_roots_state, the directory must
-    belong to a selected repository (or the RepoCiv capital checkout). Always
-    reject system/credential directories (/etc, ~/.ssh, ~/.gnupg, state root).
-    """
-    from server import agent_paths as _ap
-    from server import repo_roots_state as _rrs
-    from server.state_paths import repociv_home
-
-    expanded = os.path.realpath(os.path.expanduser(raw_cwd.strip())) if raw_cwd.strip() else ""
-    if not expanded or not os.path.isdir(expanded):
-        return None
-    home = os.path.realpath(os.path.expanduser("~"))
-    forbidden = (
-        "/etc",
-        "/proc",
-        "/sys",
-        "/dev",
-        "/root",
-        os.path.join(home, ".ssh"),
-        os.path.join(home, ".gnupg"),
-        os.path.realpath(str(repociv_home())),
-    )
-    if any(_ap.path_is_within(expanded, f) for f in forbidden if f):
-        return None
-    state = _rrs.load_state()
-    roots = state.get("roots", {})
-    if isinstance(roots, dict) and roots:
-        selected = _rrs.resolve_selected_repo(city or os.path.basename(expanded), expanded)
-        if selected:
-            return selected
-        capital = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        if expanded == capital:
-            return capital
-        return None
-    return expanded
-
-
-def post_claude_live_spawn(body: Any, ctx: "RouteContext") -> tuple[int, Any]:
-    """POST /api/claude-live/spawn — start a process-owned Claude session in {cwd}.
-
-    The channel is RepoCiv's own (server/claude_live.py): the process stays warm
-    between turns and is the only addressable Claude surface — never a resume
-    of the user's terminal session.
-    """
-    from server import claude_live
-
-    payload = body if isinstance(body, dict) else {}
-    raw_cwd = str(payload.get("cwd", "") or "")
-    city = str(payload.get("city", "") or "")
-    if not raw_cwd.strip() or not os.path.isdir(os.path.expanduser(raw_cwd.strip())):
-        return 400, {"error": "invalid_cwd"}
-    resolved = _resolve_claude_live_cwd(raw_cwd, city)
-    if resolved is None:
-        return 400, {"error": "untrusted_cwd"}
-    try:
-        return 200, claude_live.get_manager().spawn(resolved)
-    except claude_live.ClaudeLiveError as exc:
-        return exc.status, {"error": exc.code}
-
-def post_claude_live_stop(body: Any, ctx: "RouteContext") -> tuple[int, Any]:
-    """POST /api/claude-live/stop — end the session's process ({sessionId|nativeId})."""
-    from server import claude_live
-
-    payload = body if isinstance(body, dict) else {}
-    key = str(payload.get("sessionId") or payload.get("nativeId") or "")
-    try:
-        session_id = claude_live.get_manager().stop(key)
-    except claude_live.ClaudeLiveError as exc:
-        return exc.status, {"error": exc.code}
-    return 200, {"ok": True, "sessionId": session_id}
-
-def get_external_agent_chat(ctx: "RouteContext") -> tuple[int, Any]:
-    """GET /api/external-agents/<session>/chat[?limit=N&refresh=1] — prompts + responses."""
-    from server import suvadu_tracker as _suvadu
-    params = ctx.get("params", {})
-    try:
-        limit = int(params.get("limit", "80"))
-    except (TypeError, ValueError):
-        limit = 80
-    refresh = str(params.get("refresh", "")).lower() in ("1", "true", "yes")
-    return _suvadu.chat(str(ctx.get("session_id", "")), limit=limit, refresh=refresh)
-
-def post_external_agent_chat(body: Any, ctx: "RouteContext") -> tuple[int, Any]:
-    """POST /api/external-agents/<session>/chat — deliver to a verified live session."""
-    import uuid
-
-    from server import suvadu_tracker as _suvadu
-
-    session_id = str(ctx.get("session_id", ""))
-    text = body.get("text") if isinstance(body, dict) else None
-    return _suvadu.send_live_chat(session_id, text, uuid.uuid4().hex)
-
-def get_external_agent_resume(ctx: "RouteContext") -> tuple[int, Any]:
-    """GET /api/external-agents/<session>/resume — the command to pick it back up."""
-    from server import suvadu_tracker as _suvadu
-    return _suvadu.resume(str(ctx.get("session_id", "")))
-
-def post_external_agent_reply(body: Any, ctx: "RouteContext") -> tuple[int, Any]:
-    """POST /api/external-agents/<session>/reply — run one turn with {text}.
-
-    Policy first: this is the ``external_reply`` command type, so a policies.d
-    overlay can promote it to approve/blocked before anything spawns."""
-    from server import suvadu_tracker as _suvadu
-    from server.command_schema import COMMAND_RISK, Command
-    from server.policy import decide
-
-    session_id = str(ctx.get("session_id", ""))
-    text = str((body or {}).get("text", ""))
-    cmd = Command(
-        type="external_reply",
-        target=session_id,
-        risk=COMMAND_RISK.get("external_reply", "high"),
-    )
-    decision, reason = decide(cmd)
-    if decision == "blocked":
-        return 403, {"error": "blocked_by_policy", "reason": reason, "sessionId": session_id}
-    if decision == "approve":
-        return 409, {"error": "needs_approval", "reason": reason, "sessionId": session_id}
-    return _suvadu.reply(session_id, text)
 
 def get_ready(ctx: "RouteContext") -> tuple[int, Any]:
     return _health_routes.get_ready(ctx)
@@ -262,26 +93,17 @@ def get_gpu(ctx: "RouteContext") -> tuple[int, Any]:
     from server.bridge import get_gpu_info
     return 200, get_gpu_info()
 
-def get_pending(ctx: "RouteContext") -> tuple[int, Any]:
-    from server.pending_tracker import load_pending_tasks
-    from server.pending_local import load_local_tasks
-    hermes_items = []
-    try:
-        hermes_items = load_pending_tasks()
-        for it in hermes_items:
-            it["source"] = "hermes"
-    except Exception:
-        pass
-    local_items = load_local_tasks()
-    return 200, hermes_items + local_items
-
 def get_context(ctx: "RouteContext") -> tuple[int, Any]:
     from server.bridge import _fatigue_state, _rest_areas
     return 200, {"ok": True, "fatigue": _fatigue_state, "restAreas": _rest_areas}
 
 def get_approvals(ctx: "RouteContext") -> tuple[int, Any]:
     from server.bridge import _get_approvals
-    return 200, _get_approvals()
+    approvals = _get_approvals()
+    for cmd in approvals:
+        if cmd.get("type") == "herdr_launch" and isinstance(cmd.get("payload"), dict):
+            cmd["payload"] = {k: v for k, v in cmd["payload"].items() if k not in {"repoPath", "cwd", "_context"}}
+    return 200, approvals
 
 def get_agents(ctx: "RouteContext") -> tuple[int, Any]:
     from server.bridge import _sched
@@ -691,7 +513,6 @@ def get_roster_asset(ctx: "RouteContext") -> tuple[int, Any]:
     return 404, {"error": "unknown asset"}
 
 
-
 def get_log(ctx: "RouteContext") -> tuple[int, Any]:
     from server.bridge import _es
     params = ctx.get("params", {})
@@ -780,19 +601,153 @@ def get_ws_info(ctx: "RouteContext") -> tuple[int, Any]:
         "authRequired": bool(os.environ.get("REPOCIV_TOKEN", "")),
     }
 
-from server.routes.commands import (  # noqa: E402,F401  (re-exported; moved out of this module)
-    post_directives_record,
-    _validate_command_target,
-    post_commands,
-    post_pending_add,
-    post_pending_resolve,
-    post_pending_edit,
-    post_pending_delete,
-    post_pending_state,
-    _validate_unit_id,
-    post_session_reset,
-    post_model_override,
-)
+def post_directives_record(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
+    from server.bridge import _ds
+    command_id = str(body.get("commandId", ""))
+    gesture = str(body.get("gesture", ""))
+    agent_id = str(body.get("agentId", "MAIN"))
+    cmd_type = str(body.get("cmdType", ""))
+    target = str(body.get("target", ""))
+    extra_ctx: dict[str, Any] = {}
+    for k in ("repoType", "testStatus", "lastCmdType"):
+        if body.get(k):
+            extra_ctx[k] = str(body[k])
+    if body.get("gameTick") is not None:
+        extra_ctx["gameTick"] = int(body["gameTick"])
+    if command_id and gesture and cmd_type:
+        _ds.record_gesture(command_id, gesture, agent_id, cmd_type, target,
+                           extra_ctx if extra_ctx else None)
+    return 200, {"ok": True}
+
+
+def _validate_command_target(cmd: Any) -> str | None:
+    if cmd.type == "herdr_launch":
+        from server import herdr_runtime as _herdr
+        from server import repo_roots_state as _rrs
+
+        payload = cmd.payload
+        if "repoPath" in payload or "cwd" in payload:
+            return "herdr_launch does not accept paths"
+        city = payload.get("city")
+        if not isinstance(city, str) or not city.strip() or city != cmd.target or "/" in city or "\\" in city:
+            return "city must reference a selected RepoCiv repository"
+        kind = payload.get("kind")
+        if not isinstance(kind, str) or kind not in _herdr.LAUNCH_KINDS:
+            return "invalid herdr kind"
+        mission = payload.get("mission", "")
+        if not isinstance(mission, str) or len(mission) > _herdr.MAX_SUBMIT_CHARS:
+            return "invalid mission"
+        selected = _rrs.resolve_selected_repo(city)
+        if selected is None:
+            return "city must reference a selected RepoCiv repository"
+        payload["repoPath"] = selected
+        payload["unit"] = "HERDR"
+        return None
+    if cmd.type != "execute_agent":
+        return None
+    from server import agent_runner as _runner
+    from server import repo_roots_state as _rrs
+
+    payload = cmd.payload
+    harness = str(payload.get("harness") or "").strip().lower()
+    city = str(payload.get("city") or cmd.target).strip()
+    has_requested_city = bool(str(payload.get("city") or "").strip())
+    raw_repo = str(payload.get("repoPath") or "").strip()
+    if not raw_repo:
+        selected = _rrs.resolve_selected_repo(city)
+        if selected is not None:
+            # The browser supplies only a city id. Keep the canonical filesystem
+            # path server-side after validating it against the selected roots.
+            payload["repoPath"] = selected
+        elif has_requested_city:
+            return "city must reference a selected RepoCiv repository"
+        # Chat/hermes path: legacy callers without a requested city may talk
+        # without a registered repoPath. CLI harnesses still require one.
+        elif harness in {"", "auto", "hermes"}:
+            return None
+        else:
+            return "execute_agent requires repoPath for non-MAIN or CLI harnesses"
+    else:
+        selected = _rrs.resolve_selected_repo(city, raw_repo)
+        if selected is None:
+            return "repoPath must reference a selected RepoCiv repository"
+        payload["repoPath"] = selected
+    file_path = str(payload.get("filePath") or "").strip()
+    if file_path:
+        try:
+            _runner.resolve_absolute_file_path(selected, file_path)
+        except ValueError as exc:
+            return str(exc)
+    return None
+
+
+def post_commands(body: dict[str, Any], ctx: "RouteContext") -> tuple[int, Any]:
+    from server.bridge import _handle_command, _agent_rate_limiter, _endpoint_rate_limiter
+    from server.command_schema import validate_command, CommandValidationError
+    try:
+        cmd = validate_command(body)
+    except CommandValidationError as e:
+        return 400, {"error": str(e)}
+    target_error = _validate_command_target(cmd)
+    if target_error:
+        return 403, {"error": target_error}
+    # Fase 1 / audit 1.2: per-endpoint cap (10/min). Defense in depth on
+    # top of the per-IP limit in do_POST — stops bursts of agent spawns
+    # from any number of callers.
+    if not _endpoint_rate_limiter.check_and_consume("post_commands"):
+        return 429, {"error": "rate_limit", "endpoint": "post_commands"}
+    agent_type = str(cmd.payload.get("unit") or body.get("agentType") or "MAIN")
+    if not _agent_rate_limiter.check_and_consume(agent_type):
+        return 429, {"error": "rate_limit", "agent": agent_type}
+    result = _handle_command(cmd)
+    return 200, result
+
+def _validate_unit_id(raw: Any) -> str | None:
+    """Return sanitized unit_id (uppercase, alphanumeric + dash/underscore, 1–32 chars)
+    or None if the value is invalid. Guards against path-traversal attacks.
+
+    When the input is empty, defaults to "MAIN" — the user's first unit slot,
+    which is configured during onboarding (harness selection).
+    """
+    import re
+    uid = str(raw or "").strip().upper()
+    if not uid:
+        return "MAIN"
+    if re.fullmatch(r"[A-Z0-9_-]{1,32}", uid):
+        return uid
+    return None
+
+def post_session_reset(body: dict[str, Any], _ctx: dict[str, Any]) -> tuple[int, Any]:
+    """POST /session/reset — delete session files and return a new session nonce.
+
+    Body: { "unit": "<unit_id>" }
+    Response: { "ok": True, "newSessionId": "repociv-<unit_id>-<timestamp>" }
+    """
+    from server import sessions as _sessions
+    unit_id = _validate_unit_id(body.get("unit", "MAIN"))
+    if unit_id is None:
+        return 400, {"error": "Invalid unit_id — must be alphanumeric/dash/underscore, max 32 chars"}
+    new_sid = _sessions.reset(unit_id)
+    return 200, {"ok": True, "newSessionId": new_sid, "unit": unit_id}
+
+def post_model_override(body: dict[str, Any], _ctx: dict[str, Any]) -> tuple[int, Any]:
+    """POST /model/override — set per-unit provider/model override (in-memory).
+
+    Body: { "unit": "<unit_id>", "provider": "<provider_id>", "model": "<model_id>" }
+    Persists until bridge restart or another /model/override call for the same unit.
+    Note: override applies to the Hermes harness only; other harnesses use their
+    own model-selection logic.
+    """
+    from server import agent_runner as _ar
+    unit_id = _validate_unit_id(body.get("unit", "MAIN"))
+    if unit_id is None:
+        return 400, {"error": "Invalid unit_id — must be alphanumeric/dash/underscore, max 32 chars"}
+    provider = str(body.get("provider", "")).strip()
+    model = str(body.get("model", "")).strip()
+    if not provider or not model:
+        return 400, {"error": "Both 'provider' and 'model' are required"}
+    _ar.set_model_override(unit_id, provider, model)
+    return 200, {"ok": True, "unit": unit_id, "provider": provider, "model": model}
 
 
 # ─── Hermes status (Fase 1 / audit 1.1) ──────────────────────────────────────

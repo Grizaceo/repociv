@@ -69,7 +69,7 @@ export interface Tile {
 interface TileResources {
   gold: number; // commits / lines added
   science: number; // test coverage / validations
-  production: number; // features / PRs
+  production: number; // tokens consumidos por la ciudad (kTokens)
 }
 
 // ─── Nation (map-edit layer) ────────────────────────────────────────────────
@@ -81,6 +81,10 @@ export interface Nation {
   /** Flag/border color as '#rrggbb'. */
   color: string;
   createdAt: number;
+  /** True for nations derived automatically from a scanned map root. */
+  auto?: boolean;
+  /** Map root this auto-nation represents (auto nations only). */
+  rootPath?: string;
 }
 
 // ─── City ─────────────────────────────────────────────────────────────────
@@ -90,6 +94,8 @@ export interface City {
   coord: Axial;
   /** Filesystem path from scanned repo / manual layout (optional for legacy saves). */
   repoPath?: string;
+  /** Map root under which the repo was scanned (drives default nation). */
+  rootPath?: string;
   population: number; // total files in repo
   territory: Axial[]; // hexes controlled (range 2)
   districts: District[];
@@ -415,6 +421,18 @@ export type BridgeEvent =
       commandType: string;
       target: string;
       risk: string;
+    }
+  | {
+      type: 'herdr_launch';
+      commandId: string;
+      state: string;
+      reason: string | null;
+      terminalId: string;
+      paneId: string;
+      kind: string;
+      cityId: string;
+      name: string;
+      missionDelivery: { state: string; reason: string | null } | null;
     }
   | { type: 'approval_expired'; commandId: string; reason: string }
   | { type: 'chat_chunk'; unit: string; missionId?: string; text: string }

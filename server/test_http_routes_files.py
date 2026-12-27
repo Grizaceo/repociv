@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import json
 
-from server import http_routes
 from server.routes import foreign as foreign_routes
 
 
@@ -34,7 +33,7 @@ def test_get_repo_file_tree_uses_active_root_for_plain_repo_id(monkeypatch, tmp_
 
     _write_state(monkeypatch, tmp_path, str(root), selected=[str(repo)])
 
-    status, body = http_routes.get_repo_file_tree({"path": "/api/files/alpha"})
+    status, body = foreign_routes.get_repo_file_tree({"path": "/api/files/alpha"})
 
     assert status == 200
     assert body["repoId"] == "alpha"
@@ -52,7 +51,7 @@ def test_get_repo_file_tree_decodes_repo_id_and_returns_tree_and_files(monkeypat
 
     _write_state(monkeypatch, tmp_path, str(root), selected=[str(repo)])
 
-    status, body = http_routes.get_repo_file_tree({"path": f"/api/files/{repo_id}"})
+    status, body = foreign_routes.get_repo_file_tree({"path": f"/api/files/{repo_id}"})
 
     assert status == 200
     assert body["repoId"] == repo_id
@@ -71,7 +70,7 @@ def test_get_repo_file_tree_rejects_repo_symlink_outside_root(monkeypatch, tmp_p
     # Even a selected repo whose realpath escapes the root is rejected.
     _write_state(monkeypatch, tmp_path, str(root), selected=[str(root / "evil")])
 
-    status, body = http_routes.get_repo_file_tree({"path": "/api/files/evil"})
+    status, body = foreign_routes.get_repo_file_tree({"path": "/api/files/evil"})
 
     assert status == 403
     assert "repository must be selected" in body["error"]
@@ -89,7 +88,7 @@ def test_get_repo_file_tree_skips_symlink_escape_inside_repo(monkeypatch, tmp_pa
 
     _write_state(monkeypatch, tmp_path, str(root), selected=[str(repo)])
 
-    status, body = http_routes.get_repo_file_tree({"path": "/api/files/alpha"})
+    status, body = foreign_routes.get_repo_file_tree({"path": "/api/files/alpha"})
 
     assert status == 200
     assert "alpha/ok.txt" in body["files"]
@@ -106,7 +105,7 @@ def test_get_repo_file_tree_rejects_encoded_path_outside_root(monkeypatch, tmp_p
     _write_state(monkeypatch, tmp_path, str(root))
 
     repo_id = _encode_repo_id(str(outside))
-    status, body = http_routes.get_repo_file_tree({"path": f"/api/files/{repo_id}"})
+    status, body = foreign_routes.get_repo_file_tree({"path": f"/api/files/{repo_id}"})
 
     assert status == 403
     assert "repository must be selected" in body["error"]
@@ -122,7 +121,7 @@ def test_get_repo_file_tree_rejects_excessive_depth(monkeypatch, tmp_path):
 
     _write_state(monkeypatch, tmp_path, str(root), selected=[str(repo)])
 
-    status, body = http_routes.get_repo_file_tree({"path": "/api/files/deep"})
+    status, body = foreign_routes.get_repo_file_tree({"path": "/api/files/deep"})
 
     assert status == 400
     assert "max depth" in body["error"]
@@ -138,7 +137,7 @@ def test_get_repo_file_tree_rejects_too_many_files(monkeypatch, tmp_path):
 
     _write_state(monkeypatch, tmp_path, str(root), selected=[str(repo)])
 
-    status, body = http_routes.get_repo_file_tree({"path": "/api/files/many"})
+    status, body = foreign_routes.get_repo_file_tree({"path": "/api/files/many"})
 
     assert status == 400
     assert "max file count" in body["error"]

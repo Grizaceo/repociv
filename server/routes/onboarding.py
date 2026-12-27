@@ -39,6 +39,7 @@ from server.repo_roots_state import (
     set_active_root,
     set_selection,
 )
+from server.routes import _error
 
 # ── Skip directories when scanning for repos ─────────────────────────────────
 _SKIP_DIRS = frozenset(
@@ -63,10 +64,6 @@ _SKIP_DIRS = frozenset(
         ".vscode",
     }
 )
-
-
-def _error(status: int, error: str, cause: str = "", hint: str = "") -> tuple[int, dict[str, Any]]:
-    return status, {"error": error, "cause": cause, "hint": hint}
 
 
 def _ok(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -162,12 +159,29 @@ def _scan_repos_in_root(root_path: str) -> list[dict[str, Any]]:
                 "population": _count_population(child),
                 "extensions": _scan_extensions(child),
                 "gold": 0,
+                "tokens": _city_token_total(str(child), child.name),
                 "lastCommitDays": _last_commit_days(child),
                 "isLegacy": False,
                 "hasGit": has_git,
             }
         )
     return repos
+
+
+def _city_token_total(path: str, name: str) -> int:
+    """Lifetime tokens attributed to a repo, across both city-id forms.
+
+    The map builds cities whose id is the repo *name* (world-gen) and can also
+    add cities keyed by *path*; the ledger stores the city_id verbatim, so a
+    repo may carry tokens under either key.
+    """
+    from server import token_ledger as _tl
+
+    ledger = _tl.get_ledger()
+    total = ledger.get_city_usage(name)["total"]
+    if path != name:
+        total += ledger.get_city_usage(path)["total"]
+    return total
 
 
 # ── GET handlers ───────────────────────────────────────────────────────────────

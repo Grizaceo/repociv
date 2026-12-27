@@ -94,6 +94,11 @@ class TokenLedger:
         # measures the window, not the agent's lifetime total.
         self._agent_tokens: dict[str, dict[str, Any]] = {}
 
+        # Per-city usage (city id → {prompt, completion, lastAt}) — feeds the
+        # city "production" yield on the map. Lifetime totals only; the key is
+        # whatever city_id the runner got (name- or path-form).
+        self._city_tokens: dict[str, dict[str, Any]] = {}
+
         self._state_dir.mkdir(parents=True, exist_ok=True)
         self._load()
 
@@ -123,6 +128,17 @@ class TokenLedger:
                 for agent, entry in raw_agents.items()
                 if isinstance(entry, dict)
             }
+        raw_cities = data.get("per_city", {})
+        if isinstance(raw_cities, dict):
+            self._city_tokens = {
+                str(city): {
+                    "prompt": int(entry.get("prompt", 0)),
+                    "completion": int(entry.get("completion", 0)),
+                    "lastAt": float(entry.get("lastAt", 0.0)),
+                }
+                for city, entry in raw_cities.items()
+                if isinstance(entry, dict)
+            }
 
     def _save(self) -> None:
         """Must be called with self._lock held."""
@@ -132,6 +148,7 @@ class TokenLedger:
                 "total_completion_tokens": self._completion_tokens,
                 "total_cost_estimate": round(self._cost_estimate, 8),
                 "per_agent": self._agent_tokens,
+                "per_city": self._city_tokens,
             }, indent=2)
         except Exception:
             logger.warning("TokenLedger: failed to persist to %s", self._log_file)
@@ -154,6 +171,7 @@ class TokenLedger:
         prompt_tokens: int,
         completion_tokens: int,
         agent: str = "",
+        city: str = "",
     ) -> None:
         """Record token usage for a single agent call.
 
@@ -166,6 +184,9 @@ class TokenLedger:
             agent:             Agent/unit id that consumed the tokens (e.g.
                                ``"WORKER"``). Empty string keeps the legacy
                                global-only behavior.
+            city:              City/repo id the mission targeted (the runner's
+                               ``city_id``, name- or path-form). Empty string
+                               keeps agent/global-only attribution.
         """
         prompt_tokens = max(0, int(prompt_tokens))
         completion_tokens = max(0, int(completion_tokens))
@@ -176,17 +197,25 @@ class TokenLedger:
             self._prompt_tokens += prompt_tokens
             self._completion_tokens += completion_tokens
             self._cost_estimate += cost
-            if agent:
+            if agent or city:
                 now = time.time()
-                entry = self._agent_tokens.setdefault(
-                    agent, {"prompt": 0, "completion": 0, "lastAt": 0.0, "recent": []},
-                )
-                entry["prompt"] += prompt_tokens
-                entry["completion"] += completion_tokens
-                entry["lastAt"] = now
-                entry["recent"] = _clean_recent(
-                    [*entry.get("recent", []), [now, prompt_tokens + completion_tokens]], now,
-                )
+                if agent:
+                    entry = self._agent_tokens.setdefault(
+                        agent, {"prompt": 0, "completion": 0, "lastAt": 0.0, "recent": []},
+                    )
+                    entry["prompt"] += prompt_tokens
+                    entry["completion"] += completion_tokens
+                    entry["lastAt"] = now
+                    entry["recent"] = _clean_recent(
+                        [*entry.get("recent", []), [now, prompt_tokens + completion_tokens]], now,
+                    )
+                if city:
+                    centry = self._city_tokens.setdefault(
+                        city, {"prompt": 0, "completion": 0, "lastAt": 0.0},
+                    )
+                    centry["prompt"] += prompt_tokens
+                    centry["completion"] += completion_tokens
+                    centry["lastAt"] = now
             self._save()
 
         logger.debug(
@@ -201,6 +230,22 @@ class TokenLedger:
         """
         with self._lock:
             entry = self._agent_tokens.get(agent)
+            if not entry:
+                return {"prompt": 0, "completion": 0, "total": 0, "lastAt": 0.0}
+            return {
+                "prompt": entry["prompt"],
+                "completion": entry["completion"],
+                "total": entry["prompt"] + entry["completion"],
+                "lastAt": entry["lastAt"],
+            }
+
+    def get_city_usage(self, city: str) -> dict[str, Any]:
+        """Return per-city token usage: {prompt, completion, total, lastAt}.
+
+        Unknown cities return zeros with ``lastAt=0`` (never produced).
+        """
+        with self._lock:
+            entry = self._city_tokens.get(city)
             if not entry:
                 return {"prompt": 0, "completion": 0, "total": 0, "lastAt": 0.0}
             return {
@@ -275,6 +320,8 @@ class TokenLedger:
             self._prompt_tokens = 0
             self._completion_tokens = 0
             self._cost_estimate = 0.0
+            self._agent_tokens = {}
+            self._city_tokens = {}
             if self._log_file.exists():
                 self._log_file.unlink()
 

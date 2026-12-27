@@ -23,7 +23,7 @@ def fake_db(tmp_path, monkeypatch):
 
 
 def test_get_latest_news_returns_unread(fake_db):
-    from server.http_routes import get_latest_news
+    from server.routes.graph import get_latest_news
     status, data = get_latest_news({})
     assert status == 200
     assert len(data) == 1
@@ -32,7 +32,7 @@ def test_get_latest_news_returns_unread(fake_db):
 
 
 def test_post_news_read_marks_article(fake_db):
-    from server.http_routes import post_news_read
+    from server.routes.graph import post_news_read
     status, data = post_news_read({"id": 1}, {})
     assert status == 200
     assert data["success"] is True
@@ -47,7 +47,7 @@ def test_post_news_read_marks_article(fake_db):
 
 def test_get_latest_news_empty_when_db_missing(monkeypatch):
     monkeypatch.setenv("CDAILY_DB_PATH", "/nonexistent/path.db")
-    from server.http_routes import get_latest_news
+    from server.routes.graph import get_latest_news
     status, data = get_latest_news({})
     assert status == 200
     assert data == []

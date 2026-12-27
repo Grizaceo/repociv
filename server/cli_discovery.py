@@ -1,8 +1,6 @@
 """Shared executable discovery without importing agent execution or live sessions.
 
-Candidate order is significant. Harness-specific search paths live here, while
-callers retain their existing absent-binary contract
-(``None`` in agent_runner, an empty string in claude_live).
+Candidate order is significant. Harness-specific search paths live here.
 """
 from __future__ import annotations
 
@@ -66,11 +64,31 @@ def find_opencode() -> str | None:
     return first_executable(candidates)
 
 
+def find_devin() -> str | None:
+    """Devin CLI (`devin --print`). REPOCIV_DEVIN_BIN overrides the PATH lookup."""
+    candidates = [
+        shutil.which(os.environ.get("REPOCIV_DEVIN_BIN", "devin")),
+        str(Path.home() / ".local" / "bin" / "devin"),
+        "/usr/local/bin/devin",
+    ]
+    return first_executable(candidates)
+
+
 def find_hermes_cli() -> str | None:
     candidates = [
         shutil.which("hermes"),
         str(Path.home() / ".local" / "bin" / "hermes"),
         "/usr/local/bin/hermes",
+    ]
+    return first_executable(candidates)
+
+
+def find_herdr() -> str | None:
+    candidates = [
+        shutil.which("herdr"),
+        str(Path.home() / ".local" / "bin" / "herdr"),
+        str(Path.home() / ".cargo" / "bin" / "herdr"),
+        "/usr/local/bin/herdr",
     ]
     return first_executable(candidates)
 

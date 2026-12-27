@@ -469,7 +469,6 @@ def _has_codex() -> bool:
 # ─── Command Bus intake ───────────────────────────────────────────────────────
 from server.bridge_commands import (  # noqa: E402,F401  (re-exported; moved out of this module)
     _handle_command,
-    _default_mission_for_command,
     _register_issue_run,
     _dispatch_command,
     _scheduler_dispatch,

@@ -5,7 +5,25 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
 
-from server import http_routes as _routes
+from server.routes.core import (
+    get_harness_by_id,
+    get_harness_profiles,
+    get_mission_tree,
+    get_profile_harness_options,
+    get_profile_identity,
+    get_roster,
+    get_roster_asset,
+)
+from server.routes.external_agents import (
+    get_external_agent_chat,
+    get_external_agent_resume,
+    get_herdr_launch,
+)
+from server.routes.foreign import get_repo_file_tree, get_report_by_id
+from server.routes.graph import get_wonder_by_id, get_wonder_health
+from server.routes.graph_relations import get_graph_relations_evidence
+from server.routes.tasks import get_task_by_key
+from server.routes.wonder_ops import get_wonder_launch_status
 
 if TYPE_CHECKING:
     from server.bridge_handler import BridgeHandler
@@ -19,16 +37,22 @@ def dispatch_get_prefix(
     Returns True when a response was written, False to let the caller answer 404.
     """
     # ── Prefix-match GET routes ────────────────────────────────────────────
+    if path.startswith("/api/herdr/launches/"):
+        ctx["command_id"] = path[len("/api/herdr/launches/") :]
+        status, body = get_herdr_launch(ctx)
+        h._respond(status, body)
+        return True
+
     if path.startswith("/harnesses/"):
         ctx["harness_id"] = path.split("/", 2)[2]
-        status, body = _routes.get_harness_by_id(ctx)
+        status, body = get_harness_by_id(ctx)
         h._respond(status, body)
         return True
 
     # ── External agent chat / resume (Suvadu, on demand) ───────────────────
     for suffix, handler in (
-        ("/chat", _routes.get_external_agent_chat),
-        ("/resume", _routes.get_external_agent_resume),
+        ("/chat", get_external_agent_chat),
+        ("/resume", get_external_agent_resume),
     ):
         if path.startswith("/api/external-agents/") and path.endswith(suffix):
             session_id = unquote(path[len("/api/external-agents/") : -len(suffix)])
@@ -46,15 +70,15 @@ def dispatch_get_prefix(
         rest = path[len(prefix) :]
         parts = rest.split("/")
         if len(parts) >= 2 and parts[1] == "health":
-            status, body = _routes.get_wonder_health({"wonder_id": parts[0]})
+            status, body = get_wonder_health({"wonder_id": parts[0]})
             h._respond(status, body)
             return True
         if len(parts) >= 2 and parts[1] == "launch-status":
-            status, body = _routes.get_wonder_launch_status({"wonder_id": parts[0]})
+            status, body = get_wonder_launch_status({"wonder_id": parts[0]})
             h._respond(status, body)
             return True
         if parts[0]:
-            status, body = _routes.get_wonder_by_id({"wonder_id": parts[0]})
+            status, body = get_wonder_by_id({"wonder_id": parts[0]})
             h._respond(status, body)
             return True
 
@@ -67,7 +91,7 @@ def dispatch_get_prefix(
         else:
             h._err_json(404, "invalid task path")
             return True
-        status, body = _routes.get_task_by_key(ctx)
+        status, body = get_task_by_key(ctx)
         h._respond(status, body)
         return True
 
@@ -76,7 +100,7 @@ def dispatch_get_prefix(
         mission_id = path[len("/missions/") : path.rfind("/tree")]
         if mission_id:
             ctx["mission_id"] = mission_id
-            status, body = _routes.get_mission_tree(ctx)
+            status, body = get_mission_tree(ctx)
             h._respond(status, body)
             return True
 
@@ -85,13 +109,13 @@ def dispatch_get_prefix(
         parts = path.split("/")
         if len(parts) >= 5:
             report_id = parts[4]
-            status, body = _routes.get_report_by_id({"report_id": report_id})
+            status, body = get_report_by_id({"report_id": report_id})
             h._respond(status, body)
             return True
 
     # ── Graph relations evidence / refresh ──────────────────────────────────
     if path == "/api/graph-relations/evidence":
-        status, body = _routes.get_graph_relations_evidence(ctx)
+        status, body = get_graph_relations_evidence(ctx)
         h._respond(status, body)
         return True
     if path.startswith("/api/graph-relations/"):
@@ -99,24 +123,24 @@ def dispatch_get_prefix(
         if len(parts) >= 5 and parts[4] == "evidence":
             ctx["from_id"] = parts[5] if len(parts) > 5 else ""
             ctx["to_id"] = params.get("toId", "")
-            status, body = _routes.get_graph_relations_evidence(ctx)
+            status, body = get_graph_relations_evidence(ctx)
             h._respond(status, body)
             return True
 
     # ── Profile identity / harness-options ──────────────────────────────────
     if path == "/api/harness-profiles":
-        status, body = _routes.get_harness_profiles(ctx)
+        status, body = get_harness_profiles(ctx)
         h._respond(status, body)
         return True
     # ── Bot Mode roster (read-only; ➕ Bot spawner + grid avatars) ──
     if path == "/api/roster":
-        status, body = _routes.get_roster(ctx)
+        status, body = get_roster(ctx)
         h._respond(status, body)
         return True
     if path.startswith("/api/roster/asset/"):
         asset = path[len("/api/roster/asset/") :]
         ctx["asset"] = asset
-        status, payload = _routes.get_roster_asset(ctx)
+        status, payload = get_roster_asset(ctx)
         if status == 200 and isinstance(payload, (bytes, bytearray)):
             h.send_response(200)
             ctype = "image/png"
@@ -134,12 +158,12 @@ def dispatch_get_prefix(
         parts = path.split("/")  # ['', 'api', 'profiles', '<name>', '<sub>']
         if len(parts) >= 5 and parts[4] == "identity":
             ctx["params"] = {"name": parts[3]}
-            status, body = _routes.get_profile_identity(ctx)
+            status, body = get_profile_identity(ctx)
             h._respond(status, body)
             return True
         if len(parts) >= 5 and parts[4] == "harness-options":
             ctx["params"] = {"name": parts[3]}
-            status, body = _routes.get_profile_harness_options(ctx)
+            status, body = get_profile_harness_options(ctx)
             h._respond(status, body)
             return True
 
@@ -149,7 +173,7 @@ def dispatch_get_prefix(
         if repo_id:
             ctx["path"] = h.path  # full path for extraction
             ctx["repo_path"] = ""  # will be resolved from repo_id
-            status, body = _routes.get_repo_file_tree(ctx)
+            status, body = get_repo_file_tree(ctx)
             h._respond(status, body)
             return True
     return False

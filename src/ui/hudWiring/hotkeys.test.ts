@@ -35,6 +35,7 @@ const m = vi.hoisted(() => {
     closeKanbanPanel: fn(),
     isKanbanPanelOpen: vi.fn(() => false),
     terminalVisible: vi.fn(() => false),
+    terminalHasFocus: vi.fn(() => false),
     terminalHide: fn(),
     terminalToggle: fn(),
     toggleSettingsPanel: fn(),
@@ -57,6 +58,7 @@ const m = vi.hoisted(() => {
     visibleSessionDock: vi.fn(() => []),
     externalSessionSnapshot: vi.fn(() => []),
     trackHotkey: fn(),
+    toggleView: fn(),
     trackPanelOpen: fn(),
     isPickerOpen: vi.fn(() => false),
     isCommandPaletteOpen: vi.fn(() => false),
@@ -95,6 +97,7 @@ vi.mock('../index.ts', () => ({
 vi.mock('../../terminalPanel.ts', () => ({
   terminalPanel: {
     isVisible: m.terminalVisible,
+    hasFocus: m.terminalHasFocus,
     hide: m.terminalHide,
     toggle: m.terminalToggle,
   },
@@ -154,7 +157,7 @@ class FakeTextAreaElement {
   value = '';
 }
 
-function installDom(options: { dialog?: boolean } = {}): void {
+function installDom(options: { dialog?: boolean; localView?: boolean } = {}): void {
   keydown = null;
   vi.stubGlobal('HTMLInputElement', FakeInputElement);
   vi.stubGlobal('HTMLTextAreaElement', FakeTextAreaElement);
@@ -166,7 +169,9 @@ function installDom(options: { dialog?: boolean } = {}): void {
       options.dialog && selector === 'dialog[open]' ? {} : null,
     ),
     getElementById: vi.fn(() => null),
-    body: { classList: { contains: vi.fn(() => false) } },
+    body: {
+      classList: { contains: vi.fn((cls: string) => cls === 'local-view' && !!options.localView) },
+    },
   });
 }
 
@@ -199,7 +204,7 @@ const state = {
 };
 
 function wire(): void {
-  wireHotkeys(renderer as never, state as never, {} as never, vi.fn());
+  wireHotkeys(renderer as never, state as never, {} as never, m.toggleView);
 }
 
 function pressEscape(target: unknown = {}): void {
@@ -242,9 +247,110 @@ beforeEach(() => {
   m.isKanbanPanelOpen.mockReturnValue(false);
   m.isCityPanelOpen.mockReturnValue(false);
   m.terminalVisible.mockReturnValue(false);
+  m.terminalHasFocus.mockReturnValue(false);
   m.isPickerOpen.mockReturnValue(false);
   m.isCommandPaletteOpen.mockReturnValue(false);
   state.selectedUnit = null;
+});
+
+describe('wireHotkeys — 2D/3D view toggle (F2)', () => {
+  it('F2 toggles the renderer', () => {
+    installDom();
+    wire();
+    const event = pressKey({ key: 'F2' });
+    expect(m.toggleView).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('digits 2 and 3 select dock sessions again', () => {
+    installDom();
+    wire();
+    m.visibleSessionDock.mockReturnValue([
+      { kind: 'own', key: 'u1' },
+      { kind: 'own', key: 'u2' },
+      { kind: 'own', key: 'u3' },
+    ] as never);
+    const u2 = { id: 'u2' };
+    const u3 = { id: 'u3' };
+    (state.getUnit as ReturnType<typeof vi.fn>).mockImplementation((id: string) =>
+      id === 'u2' ? u2 : id === 'u3' ? u3 : null,
+    );
+    pressKey({ key: '2' });
+    expect(m.selectHero.mock.calls[0]?.[0]).toBe(u2);
+    pressKey({ key: '3' });
+    expect(m.selectHero.mock.calls[1]?.[0]).toBe(u3);
+    expect(m.toggleView).not.toHaveBeenCalled();
+  });
+});
+
+describe('wireHotkeys — global chords inside text fields', () => {
+  it('F-keys still toggle their panels while an input has focus', () => {
+    installDom();
+    wire();
+    const input = new FakeInputElement();
+    const f8 = pressKey({ key: 'F8', target: input });
+    expect(m.toggleAgentsPanel).toHaveBeenCalledOnce();
+    expect(f8.defaultPrevented).toBe(true);
+    pressKey({ key: 'F10', target: input });
+    expect(m.toggleLogPanel).toHaveBeenCalledOnce();
+    pressKey({ key: 'F6', target: input });
+    expect(m.toggleKanbanPanel).toHaveBeenCalledOnce();
+  });
+
+  it('Ctrl+S sleeps the selected unit while an input has focus', () => {
+    installDom();
+    wire();
+    const event = pressKey({ key: 's', ctrlKey: true, target: new FakeInputElement() });
+    expect(renderer.sleepSelectedUnit).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('typing keys keep their native field behavior', () => {
+    installDom();
+    wire();
+    const input = new FakeInputElement();
+    pressKey({ key: 'm', target: input });
+    expect(renderer.setActionMode).not.toHaveBeenCalled();
+    pressKey({ key: 'F', target: input });
+    expect(renderer.toggleDebug).not.toHaveBeenCalled();
+    pressKey({ key: '1', target: input });
+    expect(m.selectHero).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+C copies a text selection instead of opening the wizard', () => {
+    installDom();
+    wire();
+    vi.stubGlobal('getSelection', () => ({ toString: () => 'selected text' }));
+    const event = pressKey({ key: 'c', ctrlKey: true });
+    expect(m.openNewAgentSession).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('Ctrl+C still opens the claude wizard with nothing selected', () => {
+    installDom();
+    wire();
+    vi.stubGlobal('getSelection', () => ({ toString: () => '' }));
+    pressKey({ key: 'c', ctrlKey: true });
+    expect(m.openNewAgentSession).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  it('modals keep priority over field hotkeys', () => {
+    installDom();
+    wire();
+    m.isPickerOpen.mockReturnValue(true);
+    pressKey({ key: 'F8', target: new FakeInputElement() });
+    expect(m.toggleAgentsPanel).not.toHaveBeenCalled();
+    m.isPickerOpen.mockReturnValue(false);
+    m.isCommandPaletteOpen.mockReturnValue(true);
+    pressKey({ key: 'F8', target: new FakeInputElement() });
+    expect(m.toggleAgentsPanel).not.toHaveBeenCalled();
+    m.isCommandPaletteOpen.mockReturnValue(false);
+    m.terminalHasFocus.mockReturnValue(true);
+    pressKey({ key: 's', ctrlKey: true, target: new FakeInputElement() });
+    expect(renderer.sleepSelectedUnit).not.toHaveBeenCalled();
+  });
 });
 
 describe('wireHotkeys — undo and redo shortcuts', () => {
@@ -323,6 +429,78 @@ describe('wireHotkeys — undo and redo shortcuts', () => {
   });
 });
 
+describe('wireHotkeys — wizard chords: un chord por harness', () => {
+  it('Ctrl+G no abre wizard ni toca el grid', () => {
+    installDom();
+    wire();
+    pressKey({ key: 'g', ctrlKey: true });
+    expect(m.openNewAgentSession).not.toHaveBeenCalled();
+    expect(renderer.toggleGrid).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+E y Ctrl+O no abren wizards', () => {
+    installDom();
+    wire();
+    pressKey({ key: 'e', ctrlKey: true });
+    pressKey({ key: 'o', ctrlKey: true });
+    expect(m.openNewAgentSession).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+Q, Ctrl+C, Ctrl+Shift+W, Ctrl+X y R suelta siguen abriendo su wizard', () => {
+    installDom();
+    wire();
+    vi.stubGlobal('getSelection', () => ({ toString: () => '' }));
+    pressKey({ key: 'q', ctrlKey: true });
+    pressKey({ key: 'c', ctrlKey: true });
+    pressKey({ key: 'w', ctrlKey: true, shiftKey: true });
+    pressKey({ key: 'x', ctrlKey: true });
+    pressKey({ key: 'r' });
+    expect(m.openNewAgentSession).toHaveBeenCalledTimes(5);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('wireHotkeys — Ctrl reservado para el navegador', () => {
+  it('Ctrl+3 no selecciona slot de sesión', () => {
+    installDom();
+    wire();
+    m.visibleSessionDock.mockReturnValue([
+      { kind: 'own', key: 'u1' },
+      { kind: 'own', key: 'u2' },
+      { kind: 'own', key: 'u3' },
+    ] as never);
+    pressKey({ key: '3', ctrlKey: true });
+    expect(m.selectHero).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+M no entra en move mode', () => {
+    installDom();
+    wire();
+    pressKey({ key: 'm', ctrlKey: true });
+    expect(renderer.setActionMode).not.toHaveBeenCalled();
+  });
+});
+
+describe('wireHotkeys — vista local es dueña de T y P', () => {
+  it('T y P no disparan sus paneles en vista local', () => {
+    installDom({ localView: true });
+    wire();
+    pressKey({ key: 't' });
+    pressKey({ key: 'p' });
+    expect(m.terminalToggle).not.toHaveBeenCalled();
+    expect(m.togglePriorityPanel).not.toHaveBeenCalled();
+  });
+
+  it('T y P sí disparan sus paneles fuera de vista local', () => {
+    installDom();
+    wire();
+    pressKey({ key: 't' });
+    pressKey({ key: 'p' });
+    expect(m.terminalToggle).toHaveBeenCalledOnce();
+    expect(m.togglePriorityPanel).toHaveBeenCalledOnce();
+  });
+});
+
 describe('wireHotkeys — Escape chain and the map editor', () => {
   it('closes the editor without touching the unit selection', () => {
     installDom();
@@ -333,6 +511,20 @@ describe('wireHotkeys — Escape chain and the map editor', () => {
 
     expect(m.closeMapEditor).toHaveBeenCalledTimes(1);
     expect(state.selectUnit).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keyboard to the agent while the live terminal has focus', () => {
+    // Esc interrupts the agent's turn; it must not close the panel on the way.
+    installDom();
+    wire();
+    m.terminalVisible.mockReturnValue(true);
+    m.terminalHasFocus.mockReturnValue(true);
+
+    pressEscape();
+    pressKey({ key: 't' });
+
+    expect(m.terminalHide).not.toHaveBeenCalled();
+    expect(m.terminalToggle).not.toHaveBeenCalled();
   });
 
   it('closes the terminal first when both are open', () => {

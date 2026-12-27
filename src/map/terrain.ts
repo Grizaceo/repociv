@@ -77,6 +77,25 @@ export function inferTerrain(extensions: Record<string, number>): Terrain {
   return best;
 }
 
+// Actividad modula el bioma del lenguaje: ≤30 días vivo = bioma base,
+// 31–180 = un paso más frío, >180 = helado. -1 (sin git) no modula.
+const COLDER_STEP: Record<Terrain, Terrain> = {
+  forest: 'plains',
+  plains: 'hills',
+  mountain: 'hills',
+  hills: 'ice',
+  desert: 'ice',
+  ocean: 'ocean',
+  ice: 'ice',
+  sacred: 'sacred',
+};
+
+export function terrainWithActivity(base: Terrain, lastCommitDays: number): Terrain {
+  if (lastCommitDays > 180) return 'ice';
+  if (lastCommitDays > 30) return COLDER_STEP[base];
+  return base;
+}
+
 // ─── Terrain colors (Canvas fill + iso side faces) ───────────────────────────
 export const TERRAIN_COLOR: Record<
   Terrain,

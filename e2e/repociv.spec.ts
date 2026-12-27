@@ -172,7 +172,7 @@ test.describe('RepoCiv e2e visual', () => {
         }),
       );
     });
-    await page.route('**/api/repos', route => route.fulfill({ status: 500, body: 'boom' }));
+    await page.route('**/api/repos/all-roots', route => route.fulfill({ status: 500, body: 'boom' }));
     await bootRepoCiv(page, { seedSelection: false });
 
     await expect(page.locator('#map-load-error')).toBeVisible();

@@ -8,10 +8,20 @@ from urllib.parse import unquote
 
 from server import approval_store as _approval_store
 from server import harness_registry as _hr
-from server import http_routes as _routes
 from server import recovery as _recovery
 from server import task_orchestrator as _to
 from server.command_schema import CommandValidationError, validate_command
+from server.routes.core import post_profile_identity
+from server.routes.external_agents import (
+    post_external_agent_chat,
+    post_external_agent_reply,
+    post_own_session_close,
+)
+from server.routes.wonder_ops import (
+    post_wonder_disconnect,
+    post_wonder_launch,
+    post_wonder_stop,
+)
 
 if TYPE_CHECKING:
     from server.bridge_handler import BridgeHandler
@@ -27,7 +37,7 @@ def dispatch_post_prefix(h: BridgeHandler, path: str, body: dict[str, Any]) -> b
         parts = path.split("/")  # ['', 'api', 'profiles', '<name>', 'identity']
         if len(parts) >= 5:
             pctx = {"params": {"name": parts[3]}}
-            status, resp = _routes.post_profile_identity(body, pctx)
+            status, resp = post_profile_identity(body, pctx)
             h._respond(status, resp)
             return True
 
@@ -37,22 +47,22 @@ def dispatch_post_prefix(h: BridgeHandler, path: str, body: dict[str, Any]) -> b
         rest = path[len(prefix) :]
         parts = rest.split("/")
         if len(parts) >= 2 and parts[1] == "launch":
-            status, resp = _routes.post_wonder_launch(body, {"wonder_id": parts[0]})
+            status, resp = post_wonder_launch(body, {"wonder_id": parts[0]})
             h._respond(status, resp)
             return True
         if len(parts) >= 2 and parts[1] == "stop":
-            status, resp = _routes.post_wonder_stop(body, {"wonder_id": parts[0]})
+            status, resp = post_wonder_stop(body, {"wonder_id": parts[0]})
             h._respond(status, resp)
             return True
         if len(parts) >= 2 and parts[1] == "disconnect":
-            status, resp = _routes.post_wonder_disconnect(body, {"wonder_id": parts[0]})
+            status, resp = post_wonder_disconnect(body, {"wonder_id": parts[0]})
             h._respond(status, resp)
             return True
 
     # ── Own session close (explicit retire of an own-session unit) ────────
     if path.startswith("/api/own-sessions/") and path.endswith("/close"):
         unit_id = unquote(path[len("/api/own-sessions/") : -len("/close")])
-        status, resp = _routes.post_own_session_close(body, {"params": {"unit": unit_id}})
+        status, resp = post_own_session_close(body, {"params": {"unit": unit_id}})
         h._respond(status, resp)
         return True
 
@@ -62,7 +72,7 @@ def dispatch_post_prefix(h: BridgeHandler, path: str, body: dict[str, Any]) -> b
         if not _b._EXTERNAL_SESSION_RE.match(session_id):
             h._err_json(400, "invalid session id")
             return True
-        status, resp = _routes.post_external_agent_chat(body, {"session_id": session_id})
+        status, resp = post_external_agent_chat(body, {"session_id": session_id})
         h._respond(status, resp)
         return True
 
@@ -72,7 +82,7 @@ def dispatch_post_prefix(h: BridgeHandler, path: str, body: dict[str, Any]) -> b
         if not _b._EXTERNAL_SESSION_RE.match(session_id):
             h._err_json(400, "invalid session id")
             return True
-        status, resp = _routes.post_external_agent_reply(body, {"session_id": session_id})
+        status, resp = post_external_agent_reply(body, {"session_id": session_id})
         h._respond(status, resp)
         return True
 

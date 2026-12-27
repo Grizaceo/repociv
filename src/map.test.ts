@@ -1,14 +1,17 @@
+import { bridgeUrl } from './bridgeEnv.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { axialNeighbours, type Axial } from './hex.ts';
+import { axialDistance, axialNeighbours, type Axial } from './hex.ts';
 import {
+  autoCityCoord,
   canRelocateCityTo,
   generateWorld,
   moveCityInWorld,
   relocateCity,
   showMapLoadError,
+  type ScannedRepo,
 } from './map.ts';
 import { placeCity, removeCityFromMap, removeHex, resetMapEditsCache } from './mapEdits.ts';
-import { cityKey } from './nations.ts';
+import { cityKey, resetNationStoreCache } from './nations.ts';
 import type { City, District, Terrain, Tile, World } from './types.ts';
 import { tileKey } from './types.ts';
 
@@ -286,7 +289,7 @@ describe('generateWorld with hexes saved by the editor', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return {
             ok: true,
             json: async () =>
@@ -398,7 +401,7 @@ describe('generateWorld', () => {
     );
 
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos') {
+      if (input === bridgeUrl('/api/repos/all-roots')) {
         return {
           ok: true,
           json: async () => [
@@ -486,7 +489,7 @@ describe('generateWorld', () => {
     );
 
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos') {
+      if (input === bridgeUrl('/api/repos/all-roots')) {
         return {
           ok: true,
           json: async () => [
@@ -551,6 +554,118 @@ describe('generateWorld', () => {
     expect(world.cities.some((city) => city.id === 'repo-shared')).toBe(false);
   });
 
+  it('derives city production from backend tokens (kTokens)', async () => {
+    const scanned = [
+      {
+        name: 'repo-tokens',
+        path: '/workspace/repo-tokens',
+        population: 20,
+        extensions: { ts: 10 },
+        gold: 0,
+        tokens: 45_000,
+        lastCommitDays: 1,
+        isLegacy: false,
+        hasGit: true,
+      },
+      {
+        name: 'repo-idle',
+        path: '/workspace/repo-idle',
+        population: 12,
+        extensions: { py: 6 },
+        gold: 0,
+        lastCommitDays: 2,
+        isLegacy: false,
+        hasGit: true,
+      },
+    ];
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input === bridgeUrl('/api/repos/all-roots') || input === '/api/repos/selected') {
+        return { ok: true, json: async () => scanned };
+      }
+      if (input === '/api/repo-selections') {
+        return {
+          ok: true,
+          json: async () => ({
+            activeRoot: '/workspace',
+            roots: [],
+            selectedRepoIds: [],
+            selectedRepoPaths: [],
+            hasSelections: false,
+          }),
+        };
+      }
+      if (
+        input.startsWith('/api/files/') ||
+        input.startsWith('/api/skill-health/') ||
+        input.startsWith('/api/session-tint/')
+      ) {
+        return { ok: false, json: async () => ({}) };
+      }
+      throw new Error(`unexpected fetch ${input}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const world = await generateWorld();
+
+    const tileFor = (id: string) => [...world.tiles.values()].find((t) => t.city?.id === id);
+    expect(tileFor('repo-tokens')?.resources.production).toBe(45);
+    expect(tileFor('repo-idle')?.resources.production).toBe(0);
+  });
+
+  it('modula el bioma del lenguaje segun actividad (lastCommitDays)', async () => {
+    const repo = (name: string, days: number) => ({
+      name,
+      path: `/workspace/${name}`,
+      population: 20,
+      extensions: { py: 10 }, // forest por lenguaje
+      gold: 0,
+      lastCommitDays: days,
+      isLegacy: false,
+      hasGit: true,
+    });
+    const scanned = [
+      repo('repo-fresh', 5),
+      repo('repo-cold', 60),
+      repo('repo-dead', 400),
+      repo('repo-nogit', -1),
+    ];
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input === bridgeUrl('/api/repos/all-roots') || input === '/api/repos/selected') {
+        return { ok: true, json: async () => scanned };
+      }
+      if (input === '/api/repo-selections') {
+        return {
+          ok: true,
+          json: async () => ({
+            activeRoot: '/workspace',
+            roots: [],
+            selectedRepoIds: [],
+            selectedRepoPaths: [],
+            hasSelections: false,
+          }),
+        };
+      }
+      if (
+        input.startsWith('/api/files/') ||
+        input.startsWith('/api/skill-health/') ||
+        input.startsWith('/api/session-tint/')
+      ) {
+        return { ok: false, json: async () => ({}) };
+      }
+      throw new Error(`unexpected fetch ${input}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const world = await generateWorld();
+
+    const terrainOf = (id: string) =>
+      [...world.tiles.values()].find((t) => t.city?.id === id)?.terrain;
+    expect(terrainOf('repo-fresh')).toBe('forest'); // ≤30: bioma base
+    expect(terrainOf('repo-cold')).toBe('plains'); // 31–180: un paso más frío
+    expect(terrainOf('repo-dead')).toBe('ice'); // >180: helado
+    expect(terrainOf('repo-nogit')).toBe('forest'); // sin git: sin señal, base
+  });
+
   it('matches backend-selected absolute repo paths against encoded repo ids', async () => {
     window.localStorage.setItem(
       'repociv:selected-repos:v1',
@@ -564,7 +679,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return {
             ok: true,
             json: async () => [
@@ -640,7 +755,7 @@ describe('generateWorld', () => {
     );
 
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos') {
+      if (input === bridgeUrl('/api/repos/all-roots')) {
         return {
           ok: true,
           json: async () => [
@@ -711,7 +826,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return {
             ok: true,
             json: async () => [
@@ -792,7 +907,7 @@ describe('generateWorld', () => {
       vi.fn(async (input: string) => {
         // /api/repos stays down on purpose: findRepoOnDisk matches by name and
         // would collapse both `api` repos onto the first one (out of scope).
-        if (input === '/api/repos') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return { ok: false, status: 500, json: async () => ({}) };
         }
         if (input === '/api/repo-selections') {
@@ -848,7 +963,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return { ok: true, json: async () => [repoA, repoB] };
         }
         if (input === '/api/repo-selections') {
@@ -910,7 +1025,8 @@ describe('generateWorld', () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async (input: string) => {
-          if (input === '/api/repos') return { ok: true, json: async () => repos };
+          if (input === bridgeUrl('/api/repos/all-roots'))
+            return { ok: true, json: async () => repos };
           if (input === '/api/repo-selections') {
             return {
               ok: true,
@@ -965,7 +1081,8 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos') return { ok: true, json: async () => [repo] };
+        if (input === bridgeUrl('/api/repos/all-roots'))
+          return { ok: true, json: async () => [repo] };
         if (input === '/api/repo-selections') {
           return {
             ok: true,
@@ -997,5 +1114,154 @@ describe('generateWorld', () => {
     expect(
       world.cities.some((c) => c.territory.some((t) => t.q === target.q && t.r === target.r)),
     ).toBe(false);
+  });
+});
+
+describe('autoCityCoord', () => {
+  function stubStorage(): void {
+    const storage: Record<string, string> = {};
+    const localStorageMock = {
+      getItem: (key: string) => storage[key] ?? null,
+      setItem: (key: string, value: string) => {
+        storage[key] = value;
+      },
+      removeItem: (key: string) => {
+        delete storage[key];
+      },
+    };
+    vi.stubGlobal('window', { localStorage: localStorageMock });
+    vi.stubGlobal('localStorage', localStorageMock);
+  }
+
+  function scannedRepo(name: string): ScannedRepo {
+    return {
+      name,
+      path: `repo:${name}`,
+      repoPath: `/workspace/${name}`,
+      population: 1,
+      extensions: {},
+      gold: 0,
+      lastCommitDays: 0,
+      isLegacy: false,
+      hasGit: true,
+    };
+  }
+
+  function mapCity(id: string, coord: Axial, isCapital = false): City {
+    return {
+      id,
+      name: id,
+      coord,
+      repoPath: `/workspace/${id}`,
+      population: 1,
+      territory: [coord],
+      districts: [],
+      buildings: [],
+      isCapital,
+    };
+  }
+
+  function discTiles(tiles: Map<string, Tile>, center: Axial, radius: number): void {
+    for (let q = center.q - radius; q <= center.q + radius; q++) {
+      for (let r = center.r - radius; r <= center.r + radius; r++) {
+        const coord = { q, r };
+        if (axialDistance(coord, center) <= radius) {
+          tiles.set(tileKey(coord), baseTile(coord, 'plains'));
+        }
+      }
+    }
+  }
+
+  function worldOf(tiles: Map<string, Tile>, cities: City[]): World {
+    const world: World = {
+      tiles,
+      cities,
+      units: [],
+      buildings: [],
+      resources: { gold: 0, science: 0, production: 0 },
+      generatedAt: 0,
+      restAreas: [],
+    };
+    for (const city of cities) {
+      tiles.set(tileKey(city.coord), baseTile(city.coord, 'plains', { city }));
+    }
+    return world;
+  }
+
+  beforeEach(() => {
+    stubStorage();
+    resetNationStoreCache();
+  });
+
+  afterEach(() => {
+    resetNationStoreCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('without a nation picks the closest free ring around the capital', () => {
+    const capital = mapCity('capital', { q: 0, r: 0 }, true);
+    const tiles = new Map<string, Tile>();
+    discTiles(tiles, capital.coord, 5);
+    const world = worldOf(tiles, [capital]);
+
+    const coord = autoCityCoord(world, scannedRepo('offmap'));
+
+    expect(coord).not.toBeNull();
+    // The smallest ring: exactly MIN_CITY_DISTANCE from the capital and at
+    // least that far from every other city.
+    expect(axialDistance(coord!, capital.coord)).toBe(3);
+    for (const city of world.cities) {
+      expect(axialDistance(coord!, city.coord)).toBeGreaterThanOrEqual(3);
+    }
+    const tile = world.tiles.get(tileKey(coord!));
+    expect(tile).toBeDefined();
+    expect(tile!.terrain).not.toBe('ocean');
+    expect(tile!.city).toBeUndefined();
+  });
+
+  it('prefers the assigned nation cities over the capital', () => {
+    const capital = mapCity('capital', { q: 0, r: 0 }, true);
+    const far = mapCity('faraway', { q: 20, r: 0 });
+    const tiles = new Map<string, Tile>();
+    discTiles(tiles, capital.coord, 5);
+    discTiles(tiles, far.coord, 5);
+    const world = worldOf(tiles, [capital, far]);
+    const repo = scannedRepo('offmap');
+    window.localStorage.setItem(
+      'repociv:nations:v1',
+      JSON.stringify({
+        version: 1,
+        nations: [{ id: 'n1', name: 'Nación X', color: '#4a70b8', createdAt: 0 }],
+        assignments: {
+          [repo.repoPath!]: 'n1',
+          [cityKey(far)]: 'n1',
+        },
+      }),
+    );
+    resetNationStoreCache();
+
+    const coord = autoCityCoord(world, repo);
+
+    expect(coord).not.toBeNull();
+    expect(axialDistance(coord!, far.coord)).toBeLessThan(axialDistance(coord!, capital.coord));
+    for (const city of world.cities) {
+      expect(axialDistance(coord!, city.coord)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('returns null when no free hex exists', () => {
+    const capital = mapCity('capital', { q: 0, r: 0 }, true);
+    const tiles = new Map<string, Tile>();
+    for (let q = -12; q <= 12; q++) {
+      for (let r = -12; r <= 12; r++) {
+        const coord = { q, r };
+        if (axialDistance(coord, capital.coord) <= 12) {
+          tiles.set(tileKey(coord), baseTile(coord, 'ocean'));
+        }
+      }
+    }
+    const world = worldOf(tiles, [capital]);
+
+    expect(autoCityCoord(world, scannedRepo('offmap'))).toBeNull();
   });
 });

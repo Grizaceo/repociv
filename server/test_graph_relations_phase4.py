@@ -4,7 +4,7 @@ from pathlib import Path
 from server import graph_relations as gr
 from server import graph_relations_base as base
 from server import graph_scoring as scoring
-from server import http_routes as routes
+from server.routes import graph_relations as routes
 
 
 def _sample_signals(tmp_path: Path) -> dict[str, dict]:

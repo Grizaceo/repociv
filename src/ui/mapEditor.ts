@@ -11,7 +11,7 @@
 
 import { type Renderer } from '../renderer.ts';
 import { type GameState } from '../game.ts';
-import { fetchScannedRepos, TERRAIN_COLOR, type ScannedRepo } from '../map.ts';
+import { fetchAllRootsRepos, TERRAIN_COLOR, type ScannedRepo } from '../map.ts';
 import { clearMapEdits, PAINTABLE_TERRAINS, TERRAIN_LABELS } from '../mapEdits.ts';
 import {
   clearMapEditHistory,
@@ -20,6 +20,7 @@ import {
   onMapEditHistoryChange,
 } from '../mapEditHistory.ts';
 import { getNationStore } from '../nations.ts';
+import { showNotification } from './notificationBanner.ts';
 import type { MapEditorTool, Terrain } from '../types.ts';
 
 interface ToolDef {
@@ -291,7 +292,8 @@ export function openMapEditor(renderer?: Renderer, game?: GameState): void {
   _state.renderer.setMapEditorTool(_state.tool);
 
   // The repo list powers the "place" tool; it is only needed for that tool.
-  void fetchScannedRepos()
+  // All registered roots feed the world, so offer repos from every root.
+  void fetchAllRootsRepos()
     .then((repos) => {
       _state.repos = repos;
       if (_state.tool === 'place') renderToolbar();
@@ -301,6 +303,23 @@ export function openMapEditor(renderer?: Renderer, game?: GameState): void {
     });
 
   renderToolbar();
+}
+
+/**
+ * Open the editor straight into the "place" tool with `repo` preselected —
+ * the "elegir casilla" half of the off-map agent offer. The click on a free
+ * hex runs the normal placeRepoAt flow (with undo).
+ */
+export function startPlacingRepo(renderer: Renderer, game: GameState, repo: ScannedRepo): void {
+  openMapEditor(renderer, game);
+  _state.tool = 'place';
+  _state.renderer?.setMapEditorTool('place');
+  selectMapEditorRepo(repo);
+  showNotification({
+    type: 'info',
+    title: 'Colocar ciudad',
+    body: `Haz clic en una casilla para fundar ${repo.name}`,
+  });
 }
 
 /** Close the editor and give the map back to the player. */

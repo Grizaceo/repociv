@@ -22,6 +22,52 @@ def test_spatial_context_block_scopes_to_city(tmp_path, monkeypatch):
     assert "otras ciudades" in block
 
 
+def test_spatial_context_block_includes_repociv_runtime(tmp_path, monkeypatch):
+    """Spawned agents must learn that RepoCiv exists and the bridge is live —
+    dogfooding 2026-11-04: a mission asking about the map got a blind answer."""
+    monkeypatch.setattr(agent_runner, "_repos_root", lambda: str(tmp_path))
+    monkeypatch.delenv("REPOCIV_TOKEN", raising=False)
+    monkeypatch.delenv("REPOCIV_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("BRIDGE_PORT", raising=False)
+    block = agent_runner._spatial_context_block("CARCOSA", str(tmp_path / "CARCOSA"))
+    assert "RepoCiv" in block
+    assert "http://127.0.0.1:5274" in block
+    assert "/api/repos" in block
+    assert "no se exige auth" in block
+
+
+def test_spatial_context_block_auth_line_with_token(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent_runner, "_repos_root", lambda: str(tmp_path))
+    monkeypatch.setenv("REPOCIV_TOKEN", "x" * 40)
+    block = agent_runner._spatial_context_block("CARCOSA", str(tmp_path / "CARCOSA"))
+    assert "X-RepoCiv-Token" in block
+    assert "x" * 40 not in block  # names only, never the value
+
+
+def test_agent_spawn_env_keeps_repociv_runtime_vars(monkeypatch):
+    monkeypatch.setenv("REPOCIV_TOKEN", "y" * 40)
+    monkeypatch.delenv("REPOCIV_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("BRIDGE_PORT", raising=False)
+    env = agent_runner._agent_spawn_env()
+    assert env["REPOCIV_TOKEN"] == "y" * 40
+    assert env["REPOCIV_BRIDGE_URL"] == "http://127.0.0.1:5274"
+
+
+def test_agent_spawn_env_without_token_still_sets_bridge_url(monkeypatch):
+    monkeypatch.delenv("REPOCIV_TOKEN", raising=False)
+    env = agent_runner._agent_spawn_env()
+    assert "REPOCIV_TOKEN" not in env
+    assert env["REPOCIV_BRIDGE_URL"].startswith("http://127.0.0.1:")
+
+
+def test_agent_spawn_env_keeps_caller_extra_keep_and_still_redacts(monkeypatch):
+    monkeypatch.setenv("CUSTOM_TOKEN", "abc")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    env = agent_runner._agent_spawn_env(extra_keep={"CUSTOM_TOKEN"})
+    assert env["CUSTOM_TOKEN"] == "abc"
+    assert env["OPENAI_API_KEY"] == "<REDACTED_BY_REPOCIV>"
+
+
 def test_run_hermes_streaming_sends_working_directory(monkeypatch, tmp_path):
     captured = {}
     sent = []

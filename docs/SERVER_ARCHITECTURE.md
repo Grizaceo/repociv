@@ -29,7 +29,7 @@ ThreadingHTTPServer
   └─ BridgeHandler (bridge_handler.py)
        ├─ CORS, token (X-RepoCiv-Token), límite por IP, tamaño del cuerpo
        ├─ rutas exactas      → routes/registry.py  (GET_EXACT / POST_EXACT)
-       │                          └─ handlers en routes/*.py vía http_routes.py
+       │                          └─ handlers en routes/*.py
        ├─ GET /events (SSE)  → BridgeHandler._sse_stream
        ├─ rutas con prefijo  → bridge_get_routes.dispatch_get_prefix
        │                       bridge_post_routes.dispatch_post_prefix
@@ -45,8 +45,7 @@ que llegan por HTTP o WebSocket entran por `bridge_commands._handle_command`
 ### Agregar una ruta nueva
 
 - **Sin parámetros en la ruta** (`/api/algo`): escribe el handler en el módulo
-  de `server/routes/` que corresponda a su dominio, reexpórtalo en
-  `server/http_routes.py` y agrega la línea en `GET_EXACT` o `POST_EXACT` de
+  de `server/routes/` que corresponda a su dominio y agrega la línea en `GET_EXACT` o `POST_EXACT` de
   `server/routes/registry.py`. No hay que tocar el handler HTTP.
 - **Con parámetros** (`/api/algo/{id}/accion`): igual que arriba, y agrega el
   `if path.startswith(...)` en `bridge_get_routes.py` o `bridge_post_routes.py`.
@@ -80,7 +79,7 @@ se lee desde los otros módulos **en cada llamada** con `_b.NOMBRE`, donde
    `bridge.py`.
 
 Los módulos sin estado (stdlib, `policy`, `approval_store`,
-`task_orchestrator`, `http_routes`…) se importan directo. Cada módulo
+`task_orchestrator`, `routes/*`…) se importan directo. Cada módulo
 `bridge_*` importa `server.bridge` **al final del archivo**: así cualquiera
 de ellos se puede importar primero sin error de import circular
 (`server/test_bridge_layout.py` lo verifica).
@@ -92,8 +91,9 @@ resto.
 
 - **Transporte y seguridad:** `sse_server`, `websocket_handler`, `_security`,
   `_env`, `_env_filter`, `identifiers`, `locks`, `atomic_io`, `state_paths`.
-- **Rutas HTTP:** `http_routes` (reexporta), `routes/registry` (tablas),
-  `routes/core`, `routes/commands`, `routes/providers_live`, `routes/health`,
+- **Rutas HTTP:** `routes/registry` (tablas), `routes/core`,
+  `routes/external_agents`, `routes/pending`, `routes/providers`,
+  `routes/graph_relations`, `routes/agent_connect`, `routes/health`,
   `routes/onboarding`, `routes/foreign`, `routes/graph`, `routes/tasks`,
   `routes/pending_work`, `routes/profile_registry`, `routes/roundtablet`,
   `routes/wonder_ops`.
@@ -105,7 +105,8 @@ resto.
   (Hermes, Claude Code, Cursor, OpenClaw, OpenCode, Codex), `agent_paths`,
   `cli_discovery`, `harness_output`, `hermes_request_payload`,
   `hermes_session_store`, `opencode_stream`, `claude_session_args`,
-  `claude_sessions`, `claude_live`, `container_runtime`, `process_control`,
+  `claude_sessions`, `herdr_runtime`, `herdr_launches`,
+  `terminal_channel`, `container_runtime`, `process_control`,
   `runtime_adapters`, `mission_harness`, `subagent_tracker`, `subagent_risk`,
   `execution_identity`, `model_router`, `provider_registry`, `harness_registry`,
   `profile_identity`, `config_store`, `harness_cards_yaml_export`, `quest`.
