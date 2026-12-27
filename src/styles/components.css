@@ -1514,7 +1514,8 @@ button:hover::after,
   box-sizing: border-box;
   min-width: 0 !important;
   min-height: 0 !important;
-  max-height: calc(100dvh - 16px) !important;
+  /* Room for the top bar: a panel that grows with its content must not cover it. */
+  max-height: calc(100dvh - var(--header-height) - 20px) !important;
   max-width: calc(100vw - 16px) !important;
   overflow: auto !important;
   transform: none !important;

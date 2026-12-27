@@ -164,6 +164,17 @@ test('unit can be dragged and resized; narrow screens retain reachable content',
   expect(resize.x + resize.width).toBeLessThanOrEqual(390);
 });
 
+test('a chronicle full of events leaves the top bar reachable', async ({ page }) => {
+  await mount(page, 1280, 720);
+  await addPanel(page, 'log-panel', 512, 56);
+  await page.locator('#log-panel').evaluate((el) => {
+    el.style.height = 'auto';
+    el.querySelector('p')!.textContent = 'Long chronicle '.repeat(2000);
+  });
+  await expect.poll(async () => (await rect(page, '#log-panel')).height).toBeGreaterThan(400);
+  await expectSeparated(page, '#log-panel', '#top-bar');
+});
+
 test('small screen with no free slot keeps the unit in bounds and scrollable', async ({ page }) => {
   await mount(page, 390, 500);
   await openUnit(page);

@@ -46,6 +46,8 @@ async function bootWithMode(page: Page, mode: 'flat' | 'webgl') {
       // strip over the top bar that intercepts pointer events (measured in
       // CI run 38674628310). Dismiss it for the session so HUD clicks land.
       sessionStorage.setItem('repociv:hermes-banner-dismissed', '1');
+      // The first-run tour opens on a timer and covers the canvas.
+      window.localStorage.setItem('repociv:tour-seen:v1', '1');
       window.localStorage.setItem(
         'repociv:selected-repos:v1',
         JSON.stringify({
