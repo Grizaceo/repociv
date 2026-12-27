@@ -1,4 +1,4 @@
-"""Route handler modules split from server.http_routes (Phase 4)."""
+"""Route handler modules split from the bridge (Phase 4)."""
 from typing import Any
 
 # Shared context type: the bridge passes a plain dict with per-request keys

@@ -28,6 +28,19 @@ movidos desde `docs/` cuando dejaron de ser operativos.
 | `local_view_beautification_plan.md` | Plan de embellecimiento de la vista local, ya ejecutado. |
 | `onboarding-repo-selection.md` | Plan del onboarding de selección de repos, ya implementado. |
 
+### Planes y estados movidos en diciembre de 2026
+
+Estaban sueltos en `docs/` y ya no describen el presente.
+
+| Documento | Qué fue |
+|---|---|
+| `implementation_plan.md` | Plan maestro v2.0, fases 0 a 5 cerradas. |
+| `AUDIT_DELTA_ADDENDUM.md` | Patrones avanzados (eBPF, Landlock, malla P2P) que `SCOPE.md` deja fuera. |
+| `REVIEW_v2.0_CLOSE.md` | Revisión externa de cierre de la v2.0 (2026-05-01). |
+| `UX_IMPROVEMENT_PLAN.md` | Plan de utilidad de junio de 2026; el código todavía cita sus fases. |
+| `REAL_CLI_POSITION_TEST_2026-10-12.md` | Prueba de posición con las CLIs reales. |
+| `ESTADO-2026-09-30.html`, `ROADMAP-E2E-2026-10-14.html` | Informes fechados del estado y la hoja de ruta. |
+
 ### Notas y one-offs de sesión
 
 | Documento | Qué fue |
@@ -85,14 +98,13 @@ Documentos condensados (todos en git history):
 - `PLAN_ARREGLOS.md` + `PLAN_ARREGLOS_DETALLADO.md` + `PLAN_POST_ARREGLOS.md` — sprints técnicos (2026-04-30)
 - `REFACTOR_PLAN.md` — split renderer R1-R8 (2026-04-30)
 - `UI_DESIGN_PLAN.md` — rediseño UI dark-gold (2026-04-30)
-- `PROPOSED_IMPROVEMENTS_REPOCIV.md` — manifiesto Agent OS (semilla del implementation_plan.md vivo, 2026-05-01)
+- `PROPOSED_IMPROVEMENTS_REPOCIV.md` — manifiesto Agent OS (semilla de `implementation_plan.md`, 2026-05-01)
 
 ## Regla de oro
 
-Si este archivo contradice `../../README.md`, `../implementation_plan.md` o
+Si este archivo contradice `../../README.md`, `../SCOPE.md` o
 los tests actuales, este histórico **pierde**. Para operar el repo hoy:
 
 1. `../../README.md` — visión y arranque.
-2. `../implementation_plan.md` — plan vivo de Agent OS.
+2. `../SCOPE.md` — qué es y qué no es el proyecto.
 3. `../EVOLUTION.md` — narrativa de cómo llegamos hasta acá.
-4. `../SCOPE.md` — qué es y qué no es el proyecto.

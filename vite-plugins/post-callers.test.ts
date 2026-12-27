@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('native picker POST requests', () => {
   it.each([
-    ['src/map.ts', '/api/map-roots/pick'],
+    ['src/map/repoSelection.ts', '/api/map-roots/pick'],
     ['src/ui/constructionPanel.ts', '/api/repo/pick'],
     ['src/ui/onboardingPanel.ts', '/api/map-root/pick'],
   ])('%s sends JSON to %s', (file, url) => {

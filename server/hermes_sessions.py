@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Sequence
 from urllib.parse import quote
 
-from server.suvadu_tracker import Observation, SourceError
+from server.suvadu_parse import Observation, SourceError
 from server.transcript_work import dirs_from_hints
 from server.state_paths import repociv_home
 

@@ -313,7 +313,7 @@ def test_policy_overlay_keeps_launch_waiting_for_approval(tmp_path: Path, monkey
 
 
 def test_policy_approval_never_dispatches_and_hides_server_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from server import bridge, policies_yaml
+    from server import bridge, bridge_commands, policies_yaml
     monkeypatch.setenv("REPOCIV_CONFIG_DIR", str(tmp_path))
     policies = tmp_path / "policies.d"
     policies.mkdir()
@@ -326,7 +326,7 @@ def test_policy_approval_never_dispatches_and_hides_server_path(tmp_path: Path, 
     enqueue, add_approval, created = Mock(), Mock(), Mock()
     monkeypatch.setattr(bridge._sched, "enqueue", enqueue)
     monkeypatch.setattr(bridge, "_add_approval", add_approval)
-    monkeypatch.setattr(bridge, "build_context_pack", lambda *_: {})
+    monkeypatch.setattr(bridge_commands, "build_context_pack", lambda *_: {})
     monkeypatch.setattr(bridge, "send_to_repociv", Mock())
     monkeypatch.setattr(bridge._es, "record_created", created)
     monkeypatch.setattr(bridge._es, "record_waiting_approval", Mock())

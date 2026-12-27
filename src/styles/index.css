@@ -7,12 +7,14 @@
 @import './patterns.css';
 @import './components.css';
 @import './agent-attention.css';
+@import './rts.css';
 @import './onboarding.css';
 @import './panels/unit-panel.css';
 @import './panels/model-selectors.css';
 @import './panels/city-panel.css';
 @import './panels/agents-panel.css';
 @import './panels/terminal-panel.css';
+@import './panels/agent-connect.css';
 @import './panels/approval-panel.css';
 @import './panels/spatial-directive.css';
 @import './panels/context-menu.css';
@@ -30,7 +32,6 @@
 @import './panels/empty-states.css';
 @import './panels/error-toast.css';
 @import './panels/welcome-salute.css';
-@import './panels/payoff-overlay.css';
 @import './panels/capital-panel.css';
 @import './panels/poda-report.css';
 @import './panels/wonder-vignette.css';
@@ -123,6 +124,12 @@
 }
 [data-theme='light'] #btn-theme-toggle {
   color: var(--ui-text);
+}
+
+/* A panel's code is still downloading on its first open (ui/lazyPanels.ts). */
+body.panel-loading,
+body.panel-loading * {
+  cursor: progress !important;
 }
 
 /* ═══ Loading Screen ═══ */

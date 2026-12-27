@@ -203,7 +203,8 @@ def test_pending_add_body():
     with _token_env(), _mock_post({"ok": True, "id": "p2"}) as m:
         _mcp.pending_add("Deploy staging", priority="high")
     body = json.loads(m.call_args[1]["content"])
-    assert body == {"title": "Deploy staging", "priority": "high"}
+    # The bridge only knows ALTA/MEDIA/BAJA; "high" used to land as MEDIA.
+    assert body == {"title": "Deploy staging", "priority": "ALTA"}
 
 
 def test_pending_resolve_body():
@@ -228,11 +229,17 @@ def test_pending_delete_body():
     assert body["id"] == "p3"
 
 
-def test_pending_state_body():
+@pytest.mark.parametrize(
+    ("given", "sent"),
+    [("in_progress", "🟡"), ("en_progreso", "🟡"), ("done", "🟢"), ("🔴", "🔴"), ("raro", "raro")],
+)
+def test_pending_state_body(given, sent):
+    # The bridge stores 🔵 🟡 🟢 🔴 and answers 404 to words; unknown words
+    # still go through so the bridge's own error reaches the caller.
     with _token_env(), _mock_post({"ok": True}) as m:
-        _mcp.pending_state("p1", "blocked")
+        _mcp.pending_state("p1", given)
     body = json.loads(m.call_args[1]["content"])
-    assert body == {"id": "p1", "state": "blocked"}
+    assert body == {"id": "p1", "state": sent}
 
 
 # ══════════════════════════════════════════════════════════════════════════════

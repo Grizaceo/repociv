@@ -6,14 +6,9 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-if [[ -f "$REPO_ROOT/.env" ]]; then
-  # Export every assignment in .env without word-splitting on values that
-  # contain spaces (xargs would mangle those). `set -a` auto-exports.
-  set -a
-  # shellcheck source=/dev/null
-  source "$REPO_ROOT/.env"
-  set +a
-fi
+# shellcheck source=scripts/lib-stack.sh
+source "$REPO_ROOT/scripts/lib-stack.sh"
+load_dotenv
 
 BRIDGE_PORT="${BRIDGE_PORT:-5274}"
 REPOCIV_PORT="${REPOCIV_PORT:-${VITE_PORT:-5273}}"

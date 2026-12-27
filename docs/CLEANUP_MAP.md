@@ -833,3 +833,12 @@ no reemplaza assertions de comportamiento.
   avisos Knip. Conservar exports consumidos dinámicamente por browser tests.
 - No versionar estados personales, entornos capturados, logs crudos ni perfiles
   de ejecución; usar ubicaciones locales ignoradas y documentación pública breve.
+
+### Corte 2026-12-12: se retira `capabilitiesClient.ts`
+
+- Decisión del dueño del proyecto: borrar el subsistema snapshot. `initCapabilities`
+  nunca se llamaba y `agentCapabilities.ts` no lee el snapshot, así que el único
+  uso (`setCapabilitiesForAgentsForTesting` en `spatialDirectives.test.ts`) no
+  tenía efecto. Se borran el módulo y ese `beforeEach`; los 16 tests de
+  `spatialDirectives` siguen pasando igual. El endpoint
+  `/api/agents/capabilities` del servidor se conserva.

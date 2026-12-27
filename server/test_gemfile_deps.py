@@ -11,10 +11,9 @@ Surfaced by the mypy dict-item errors on the heterogeneous tuple shapes.
 
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
 
-import pytest
+from server import graph_signals
 
 GEMFILE = """source 'https://rubygems.org'
 gem 'rails'
@@ -23,23 +22,17 @@ gem 'nokogiri'
 """
 
 
-@pytest.mark.parametrize("mod_name", ["server.graph_signals", "server.graph_index"])
-def test_gemfile_deps_extracted_not_crash(mod_name: str, tmp_path: Path) -> None:
-    mod = importlib.import_module(mod_name)
+def test_gemfile_deps_extracted_not_crash(tmp_path: Path) -> None:
     gemfile = tmp_path / "Gemfile"
     gemfile.write_text(GEMFILE, encoding="utf-8")
 
-    deps = mod._extract_package_deps(gemfile)  # must not raise ValueError
+    deps = graph_signals._extract_package_deps(gemfile)  # must not raise ValueError
 
     assert set(deps) == {"rails", "puma", "nokogiri"}
 
 
-@pytest.mark.parametrize(
-    "mod_name", ["server.graph_signals", "server.graph_relations_base"]
-)
-def test_manifest_parsers_are_all_three_tuples(mod_name: str) -> None:
+def test_manifest_parsers_are_all_three_tuples() -> None:
     """Every _MANIFEST_PARSERS value must be a (pattern, group, kind) 3-tuple —
     the shape the consumers unpack."""
-    mod = importlib.import_module(mod_name)
-    for name, entry in mod._MANIFEST_PARSERS.items():
+    for name, entry in graph_signals._MANIFEST_PARSERS.items():
         assert len(entry) == 3, f"{name} parser tuple has {len(entry)} elements, expected 3"

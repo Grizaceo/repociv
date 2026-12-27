@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -87,11 +86,6 @@ def empty_tracker(tmp_path):
     tracker.write_text("", encoding="utf-8")
     return tracker
 
-
-# Import the functions under test
-# Need to adjust path to find server.bridge
-import sys  # noqa: E402
-sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 
 
 # ─── Parser tests ─────────────────────────────────────────────────────────────
@@ -269,7 +263,7 @@ class TestPendingEndpoints:
         _bridge.REPOCIV_TOKEN = "test-token-fixture-not-a-secret"
         server = ThreadingHTTPServer(("localhost", 0), BridgeHandler)
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         t.start()
         try:
             req = urllib.request.Request(
@@ -294,7 +288,7 @@ class TestPendingEndpoints:
         _bridge.REPOCIV_TOKEN = "test-token-fixture-not-a-secret"
         server = ThreadingHTTPServer(("localhost", 0), BridgeHandler)
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         t.start()
         try:
             data = json.dumps(body).encode()
@@ -475,7 +469,7 @@ class TestNewPendingEndpoints:
         _bridge.REPOCIV_TOKEN = "test-token-fixture-not-a-secret"
         server = ThreadingHTTPServer(("localhost", 0), BridgeHandler)
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         t.start()
         try:
             data = json.dumps(body).encode()

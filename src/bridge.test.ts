@@ -10,7 +10,6 @@ vi.mock('./ui/index.ts', () => ({
   appendApprovalCard: vi.fn(),
   setBridgeStatus: vi.fn(),
   setOperationTicker: vi.fn(),
-  updateGpuBar: vi.fn(),
   showNotification: vi.fn(),
 }));
 
@@ -694,7 +693,7 @@ describe('BridgeEvents handleBridgeEvent', () => {
     bridge.stop();
   });
 
-  it('stop() clears health/gpu intervals and prevents SSE reconnect', async () => {
+  it('stop() clears the health interval and prevents SSE reconnect', async () => {
     const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
     const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
 
@@ -894,29 +893,5 @@ describe('BridgeEvents WS transport', () => {
     const state = makeState();
     const bridge = new BridgeEvents(state);
     expect('send' in bridge).toBe(false);
-  });
-
-  it('sends approvals via WS when connected', async () => {
-    const state = makeState();
-    const bridge = new BridgeEvents(state);
-    bridge.start();
-
-    await vi.advanceTimersByTimeAsync(200);
-
-    const ws = FakeWebSocket.instances[0]!;
-    ws.authenticate();
-
-    // Clear the auth message sent on open
-    ws.sentMessages = [];
-
-    bridge.sendApproval('cmd-42', true);
-
-    expect(ws.sentMessages.length).toBeGreaterThan(0);
-    const sent = JSON.parse(ws.sentMessages[0]!);
-    expect(sent.type).toBe('approval');
-    expect(sent.id).toBe('cmd-42');
-    expect(sent.approved).toBe(true);
-
-    bridge.stop();
   });
 });

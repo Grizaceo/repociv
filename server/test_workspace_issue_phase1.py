@@ -129,28 +129,47 @@ class TestWorktreeIntegration:
         # Should be None since no repociv.yaml enables worktrees
         assert result is None
 
-    def test_ensure_worktree_persists_path_in_state(self) -> None:
+    def test_ensure_worktree_persists_path_in_state(self, monkeypatch, tmp_path) -> None:
         """If worktree created, path is stored in state.json."""
-        repo, issue = "test-repo", "issue-1"
-        _wi.init_issue_workspace(repo, issue)
-        
-        # Note: This test can't fully test worktree creation without a real git repo
-        # But we can mock the outcome to verify the state persistence
-        # For now, just verify the method doesn't crash
-        _wi.ensure_worktree(repo, issue)
-        # In a non-git directory, result should be None (best-effort)
-        # State should still be readable
-        state = _wi.load_issue_state(repo, issue)
-        assert state is not None
+        from server import repociv_hooks
 
-    def test_release_worktree_is_idempotent(self) -> None:
-        """release_worktree() never raises."""
         repo, issue = "test-repo", "issue-1"
         _wi.init_issue_workspace(repo, issue)
-        
-        # No error even if worktree doesn't exist
-        result = _wi.release_worktree(repo, issue)
-        assert isinstance(result, bool)
+        wt = tmp_path / "wt"
+        monkeypatch.setattr(repociv_hooks, "create_worktree", lambda r, i: wt)
+        assert _wi.ensure_worktree(repo, issue) == str(wt)
+        assert _wi.load_issue_state(repo, issue)["worktreePath"] == str(wt)
+
+    def test_ensure_worktree_failure_returns_none_and_persists_nothing(self, monkeypatch) -> None:
+        from server import repociv_hooks
+
+        def boom(r, i):
+            raise RuntimeError("not a git repo")
+
+        repo, issue = "test-repo", "issue-1"
+        _wi.init_issue_workspace(repo, issue)
+        monkeypatch.setattr(repociv_hooks, "create_worktree", boom)
+        assert _wi.ensure_worktree(repo, issue) is None
+        assert "worktreePath" not in _wi.load_issue_state(repo, issue)
+
+    def test_release_worktree_is_idempotent(self, monkeypatch) -> None:
+        """release_worktree() never raises: a second call or a failing hook is False."""
+        from server import repociv_hooks
+
+        repo, issue = "test-repo", "issue-1"
+        _wi.init_issue_workspace(repo, issue)
+        calls: list[str] = []
+
+        def remove_once(r, i):
+            calls.append(i)
+            if len(calls) > 1:
+                raise OSError("already removed")
+            return True
+
+        monkeypatch.setattr(repociv_hooks, "remove_worktree", remove_once)
+        assert _wi.release_worktree(repo, issue) is True
+        assert _wi.release_worktree(repo, issue) is False
+        assert calls == [issue, issue]
 
 
 # ─── Tests: Integration with Phase Machine ──────────────────────────────────

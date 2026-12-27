@@ -1,13 +1,13 @@
 """RepoCiv — Harness Registry Python Loader Tests."""
 
 import pytest
-from harness_registry import (
+from server.harness_registry import (
     list_harnesses,
     get_harness,
     infer_harness_for_command,
     _reset_cache,
 )
-from routes.core import get_harness_by_id
+from server.routes.core import get_harness_by_id
 
 
 @pytest.fixture(autouse=True)
@@ -145,14 +145,12 @@ def test_get_harness_by_id_absent_ctx_key_returns_404():
 
 
 def test_get_harness_by_id_is_bridge_dispatch_target():
-    # bridge.py imports get_harness_by_id straight from routes.core for its
-    # /harnesses/{id} dispatch. The other tests import from routes.core, so
-    # they would still pass if the bridge bound a different object — pin the
-    # bridge's actual call path.
-    from server import bridge
+    # Pin the bridge's actual call path: /harnesses/{id} is dispatched by
+    # bridge_get_routes, which must bind the routes.core handler.
+    from server import bridge_get_routes
     from server.routes.core import get_harness_by_id as core_handler
 
-    assert bridge.get_harness_by_id is core_handler
+    assert bridge_get_routes.get_harness_by_id is core_handler
     status, body = get_harness_by_id({"harness_id": "hermes-local"})
     assert status == 200
     assert body["id"] == "hermes-local"

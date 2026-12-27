@@ -78,7 +78,7 @@ systemctl --user enable --now repociv
   usuario). Si tu checkout vive en otra ruta, ajustá `WorkingDirectory`,
   `ExecStart` y `Documentation`, o usá rutas absolutas. La copia viva de esta
   máquina usa rutas absolutas y `Documentation=` apunta a
-  `docs/ESTADO-2026-09-30.html` (snapshot histórico); la plantilla apunta al
+  `docs/archive/ESTADO-2026-09-30.html` (snapshot histórico); la plantilla apunta al
   README de este directorio, como los units legacy.
 - Arranque en login y supervivencia al logout: `loginctl enable-linger $USER`.
 

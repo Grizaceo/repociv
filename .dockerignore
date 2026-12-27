@@ -43,6 +43,9 @@ dist
 build
 test-results
 
+# Code graph (graphify)
+graphify-out
+
 # Runtime data and secrets
 data
 *.duckdb

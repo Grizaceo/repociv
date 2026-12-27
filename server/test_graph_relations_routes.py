@@ -5,13 +5,7 @@ post_graph_relations_flags, post_graph_relations_refresh.
 These test the route functions directly (passing ctx/body dicts) with
 unittest.mock.patch on the upstream dependencies (_cga, _gr).
 """
-import sys
-from pathlib import Path
 from unittest.mock import patch
-
-ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 # Import the module under test so we can patch its imports
 from server.routes import graph_relations as routes  # noqa: E402

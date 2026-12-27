@@ -17,7 +17,7 @@ from typing import Any, Callable
 from urllib.parse import quote
 
 from server import session_liveness
-from server.suvadu_tracker import Observation, SourceError
+from server.suvadu_parse import Observation, SourceError
 from server.transcript_work import dirs_from_hints
 
 AGENT = "devin"

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   contentSecurityPolicy,
   decideAccess,
+  isCrossSiteWrite,
   isLoopbackHost,
   parseTailnetUsers,
 } from './accessGate.ts';
@@ -46,6 +47,28 @@ describe('access gate', () => {
 
   it('keeps legacy behavior when no allowlist is configured', () => {
     expect(decideAccess({ host: 'omarchy-1.tail7b473b.ts.net' }, []).ok).toBe(true);
+  });
+});
+
+describe('cross-site writes', () => {
+  const host = 'localhost:5273';
+  it.each([
+    ['another site', 'https://evil.example', true],
+    ['a sandboxed iframe', 'null', true],
+    ['another local port', 'http://localhost:3000', true],
+    ['the UI itself', 'http://localhost:5273', false],
+    ['no browser (curl)', undefined, false],
+  ])('POST from %s', (_name, origin, blocked) => {
+    expect(isCrossSiteWrite('POST', { host, origin })).toBe(blocked);
+  });
+
+  it('accepts the UI behind Tailscale Serve', () => {
+    const tailnet = 'omarchy-1.tail7b473b.ts.net';
+    expect(isCrossSiteWrite('POST', { host: tailnet, origin: `https://${tailnet}` })).toBe(false);
+  });
+
+  it('leaves reads to CORS', () => {
+    expect(isCrossSiteWrite('GET', { host, origin: 'https://evil.example' })).toBe(false);
   });
 });
 

@@ -149,27 +149,6 @@ def _resolve_main_capabilities() -> list[str]:
     return list(AGENT_CAPABILITIES.get(harness.upper(), []))
 
 
-def agent_capabilities(agent_id: str) -> list[str]:
-    """Return capability list for an agent (falls back to MAIN if unknown)."""
-    base = _normalize_agent_base(agent_id.split("-")[0])
-    if base == "MAIN":
-        return _resolve_main_capabilities()
-    return AGENT_CAPABILITIES.get(base, AGENT_CAPABILITIES.get("MAIN", []))
-
-
-def can_execute(agent_id: str, cmd_type: str) -> bool:
-    """Return True if the agent can execute the given command type."""
-    return cmd_type in agent_capabilities(agent_id)
-
-
-def repo_allows(target: str, cmd_type: str) -> bool:
-    """Return True if the repo target does not restrict the command type."""
-    for fragment, allowed in REPO_RESTRICTIONS.items():
-        if fragment in target.lower():
-            return cmd_type in allowed
-    return True
-
-
 def capabilities_snapshot() -> dict[str, Any]:
     """Full capability model for GET /agents/capabilities."""
     # For MAIN, surface the live (harness-driven) capabilities so the UI

@@ -78,9 +78,7 @@ def test_request_cancel_running(monkeypatch, tmp_path):
     assert complete["success"] is False
     assert any(e["type"] == "unit_despawn" for e in sent)
     assert st.list_active("MAIN") == []
-    finished = st.get_run(run["id"])
-    assert finished is not None
-    assert finished["status"] == "cancelled"
+    assert st._runs[run["id"]]["status"] == "cancelled"
 
 
 def test_extract_output_file_path():

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GameState } from './game.ts';
-import type { RestArea, World } from './types.ts';
+import type { World } from './types.ts';
 import type { Axial } from './hex.ts';
 
 function makeAxial(q = 0, r = 0): Axial {
@@ -80,41 +80,6 @@ describe('Phase 9: XCOM Context Fatigue', () => {
   it('effectiveSpeed is 0.8 at 80 fatigue (>80% = slow)', () => {
     gs.updateUnitFatigue('main', 80, 100, false, null);
     expect(gs.getUnit('main')!.effectiveSpeed).toBe(0.8);
-  });
-
-  // ─── Rest areas ─────────────────────────────────────────────────────────────
-
-  it('addRestArea adds a rest area to the world', () => {
-    const ra: RestArea = {
-      id: 'ra1',
-      roomId: 'room_0',
-      coord: { q: 1, r: 1 },
-      recoveryRate: 8,
-      capacity: 4,
-      unitsInside: [],
-    };
-    gs.addRestArea(ra);
-    const near = gs.getRestAreaNear({ q: 1, r: 1 }, 5);
-    expect(near?.id).toBe('ra1');
-  });
-
-  it('removeRestArea removes a rest area', () => {
-    const ra: RestArea = {
-      id: 'ra1',
-      roomId: 'room_0',
-      coord: { q: 1, r: 1 },
-      recoveryRate: 8,
-      capacity: 4,
-      unitsInside: [],
-    };
-    gs.addRestArea(ra);
-    gs.removeRestArea('ra1');
-    const near = gs.getRestAreaNear({ q: 1, r: 1 }, 5);
-    expect(near).toBeUndefined();
-  });
-
-  it('getRestAreaNear returns undefined when no rest areas exist', () => {
-    expect(gs.getRestAreaNear(makeAxial(1, 1), 5)).toBeUndefined();
   });
 
   // ─── getUnitFatigue ──────────────────────────────────────────────────────────

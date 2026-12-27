@@ -34,8 +34,8 @@ def _serialized(fn):
 
 # Sections that count as "active" (shown in the pending panel)
 _ACTIVE_SECTIONS = {"ALTA", "MEDIA", "BAJA"}
-# Sections that are excluded from active listing
-_INACTIVE_SECTIONS = {"STALE", "HECHO", "DESCARTADOS", "MOVIDOS FUERA"}
+
+
 # Regex for item headers like "### [022] TITLE — State" or "### [024] TITLE — State"
 _ITEM_RE = re.compile(
     r"^###\s+\[(\d+)\]\s+(.*?)\s+—\s+(.*)"
@@ -534,5 +534,3 @@ def change_pending_state(item_id: str, new_state: str) -> bool:
     except Exception as e:
         logger.error(f"[bridge] No pude cambiar estado: {e}")
         return False
-
-

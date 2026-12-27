@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # ─── RepoCiv — Permanent dev startup ──────────────────────────────────────────
 # Usage:
-#   ./scripts/dev-start.sh             # start bridge + vite
+#   ./scripts/dev-start.sh             # bridge + built UI (rebuilds dist/ when sources changed)
 #   ./scripts/dev-start.sh --tmux      # start inside a named tmux session
 #   ./scripts/dev-start.sh --with-mcp  # start bridge + vite + MCP server (logs → ~/.repociv/logs/mcp.log)
-#   REPOCIV_MODE=production ./scripts/dev-start.sh
-#                                      # serve the built dist/ with `vite preview`
-#                                      # (no HMR/file watcher; builds if dist/ is missing)
+#   REPOCIV_MODE=development ./scripts/dev-start.sh
+#                                      # UI with hot reload, to work on RepoCiv itself
 #
 # Criterion (Fase 8): one command from a cold WSL restart → system ready.
 set -euo pipefail
@@ -14,13 +13,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-# ─── Load .env ────────────────────────────────────────────────────────────────
-if [[ -f .env ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
-fi
+# shellcheck source=scripts/lib-stack.sh
+source "$REPO_ROOT/scripts/lib-stack.sh"
+load_dotenv
 
 BRIDGE_PORT="${BRIDGE_PORT:-5274}"
 BRIDGE_WS_PORT="${BRIDGE_WS_PORT:-5275}"
@@ -29,7 +24,7 @@ export VITE_PORT="${VITE_PORT:-$REPOCIV_PORT}"
 # The bridge token is NOT mirrored into VITE_* any more: the UI server's
 # /bridge and /repociv-ws proxies attach it server-side (vite.config.ts), so
 # it never ships in the browser bundle.
-REPOCIV_MODE="${REPOCIV_MODE:-development}"
+REPOCIV_MODE="${REPOCIV_MODE:-production}"
 WITH_MCP=0
 for arg in "$@"; do [[ "$arg" == "--with-mcp" ]] && WITH_MCP=1; done
 CONFIG_DIR="${REPOCIV_CONFIG_DIR:-$HOME/.repociv}"
@@ -47,9 +42,7 @@ if [[ "${1:-}" == "--tmux" ]]; then
     exec tmux attach -t "$SESSION"
   fi
   echo "⚡ Creando sesión tmux '$SESSION'…"
-  tmux new-session -d -s "$SESSION" -n bridge "bash $REPO_ROOT/scripts/dev-start.sh; exec bash"
-  tmux new-window   -t "$SESSION" -n vite    "bash -c 'sleep 3 && npm run dev --prefix $REPO_ROOT'; exec bash"
-  tmux select-window -t "$SESSION:bridge"
+  tmux new-session -d -s "$SESSION" -n repociv "bash '$REPO_ROOT/scripts/dev-start.sh'; exec bash"
   exec tmux attach -t "$SESSION"
 fi
 
@@ -74,23 +67,26 @@ if [[ -f "$LOCKFILE" ]]; then
   echo "  → Lockfile limpiado."
 fi
 
-# ─── Kill anything still on the ports ─────────────────────────────────────────
+# ─── Leftovers of a previous run on the ports ─────────────────────────────────
 for PORT in "$BRIDGE_PORT" "$BRIDGE_WS_PORT" "$REPOCIV_PORT"; do
-  PID=$(lsof -ti tcp:"$PORT" 2>/dev/null || true)
-  if [[ -n "$PID" ]]; then
-    echo "  → Puerto $PORT ocupado por PID $PID — terminando…"
-    kill "$PID" 2>/dev/null || true
-    sleep 1
-  fi
+  free_port "$PORT" || exit 1
 done
 
-# ─── Python venv ─────────────────────────────────────────────────────────────
+# ─── Dependencies (first run only) ───────────────────────────────────────────
+if [[ ! -d "$REPO_ROOT/node_modules" ]]; then
+  echo "▶ Instalando dependencias de la interfaz (npm ci)…"
+  npm ci --no-audit --no-fund
+fi
 if [[ ! -d "$REPO_ROOT/.venv" ]]; then
   echo "▶ Creando entorno virtual Python (.venv)…"
   python3 -m venv "$REPO_ROOT/.venv"
 fi
 # shellcheck disable=SC1091
 source "$REPO_ROOT/.venv/bin/activate"
+if ! python3 -c 'import duckdb, pydantic, websockets, yaml' 2>/dev/null; then
+  echo "▶ Instalando dependencias del servidor (requirements.lock)…"
+  python3 -m pip install -q -r "$REPO_ROOT/requirements.lock"
+fi
 
 # ─── Start bridge ─────────────────────────────────────────────────────────────
 echo "▶ Iniciando bridge (puerto $BRIDGE_PORT)…"
@@ -102,16 +98,17 @@ BRIDGE_PID=$!
 if [[ "$REPOCIV_MODE" == "production" ]]; then
   # Production: the built bundle, no HMR websocket, no watcher over the
   # checkout (running checks or editing files never reloads live tabs).
-  if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
-    echo "▶ dist/ ausente — construyendo (vite build)…"
-    npx --no-install vite build >> "$LOG_DIR/vite.log" 2>&1
+  if [[ ! -f dist/index.html || -n "$(find .env index.html package-lock.json public shared src vite.config.ts vite-plugins -newer dist/index.html -print -quit 2>/dev/null)" ]]; then
+    echo "▶ Construyendo la interfaz (solo cuando cambió el código)…"
+    node_modules/.bin/vite build >> "$LOG_DIR/vite.log" 2>&1
   fi
-  echo "▶ Iniciando UI en modo producción (vite preview, puerto $REPOCIV_PORT)…"
-  npx --no-install vite preview --port "$REPOCIV_PORT" --strictPort \
+  echo "▶ Iniciando la interfaz (puerto $REPOCIV_PORT)…"
+  node_modules/.bin/vite preview --port "$REPOCIV_PORT" --strictPort \
     >> "$LOG_DIR/vite.log" 2>&1 &
 else
-  echo "▶ Iniciando Vite dev (puerto $REPOCIV_PORT)…"
-  npm run dev \
+  echo "▶ Iniciando la interfaz con recarga en vivo (puerto $REPOCIV_PORT)…"
+  # Not through npm: the PID below has to be the server, or stopping it leaves it running.
+  node_modules/.bin/vite \
     >> "$LOG_DIR/vite.log" 2>&1 &
 fi
 VITE_PID=$!
@@ -144,6 +141,7 @@ _cleanup() {
   kill "$BRIDGE_PID" 2>/dev/null || true
   kill "$VITE_PID"   2>/dev/null || true
   [[ -n "${MCP_PID:-}" ]] && kill "$MCP_PID" 2>/dev/null || true
+  wait 2>/dev/null || true
   rm -f "$LOCKFILE"
   echo "✔ Limpieza completa."
 }
@@ -168,6 +166,11 @@ if [[ "$READY" -eq 0 ]]; then
   exit 1
 fi
 echo "✔ Bridge listo."
+# The box below invites to open the UI, so it has to be listening by then.
+for _ in $(seq 1 40); do
+  curl -s -o /dev/null "http://localhost:$REPOCIV_PORT/" && break
+  sleep 0.25
+done
 
 # ─── Smoke test ───────────────────────────────────────────────────────────────
 echo "▶ Ejecutando smoke test…"

@@ -10,6 +10,7 @@ import {
   openCityPanel,
 } from '../index.ts';
 import { selectHero } from './spawn.ts';
+import { rtsOnPrimarySelect } from '../../rts/rtsBinding.ts';
 
 interface SelectionDeps {
   renderer: Renderer;
@@ -19,6 +20,7 @@ interface SelectionDeps {
 
 export function wireSelection({ renderer, state, bridge }: SelectionDeps): void {
   renderer.onUnitSelect = (unit) => {
+    rtsOnPrimarySelect(unit);
     if (unit) selectHero(unit, renderer, state, bridge);
     else {
       hideUnitPanel();

@@ -10,6 +10,7 @@ import {
 import { bridgeHeaders, bridgeUrl } from '../bridgeEnv.ts';
 import { ensurePanel, hidePanel, showPanel, bindPanelAction } from './panelShell.ts';
 import { registerPoll, type PollUnregister } from './pollScheduler.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 const POLL_MS = 15_000; // harnesses don't change often — poll slowly
 
@@ -23,11 +24,13 @@ let _harnesses: HarnessDescriptor[] = [];
 function openHarnessPanel() {
   _visible = true;
   showPanel(_getOrCreate());
-  void _fetch();
+  _stopPoll ??= registerPoll('harness', () => void _fetch(), POLL_MS);
 }
 
 function closeHarnessPanel() {
   _visible = false;
+  _stopPoll?.();
+  _stopPoll = null;
   if (_panel) hidePanel(_panel);
 }
 
@@ -40,19 +43,7 @@ export function toggleHarnessPanel() {
   else openHarnessPanel();
 }
 
-export function startHarnessPolling() {
-  _stopPolling();
-  _stopPoll = registerPoll('harness', () => void _fetch(), POLL_MS);
-}
-
-// ─── Polling ──────────────────────────────────────────────────────────────────
-function _stopPolling() {
-  if (_stopPoll) {
-    _stopPoll();
-    _stopPoll = null;
-  }
-}
-
+// ─── Polling (only while the panel is open) ───────────────────────────────────
 async function _fetch() {
   try {
     const res = await fetch(bridgeUrl('/harnesses'), { headers: bridgeHeaders() });
@@ -75,7 +66,7 @@ function _render() {
       ${
         _harnesses.length === 0
           ? '<div class="hp-empty">Sin harnesses registrados</div>'
-          : _harnesses.map((h) => _harnessCard(h)).join('')
+          : _harnesses.map((h) => harnessCard(h)).join('')
       }
     </div>
   `;
@@ -89,22 +80,22 @@ function _renderOffline() {
     '<div class="hp-offline">⚠ Bridge offline — no se pudieron cargar harnesses</div>';
 }
 
-function _harnessCard(h: HarnessDescriptor): string {
+export function harnessCard(h: HarnessDescriptor): string {
   const trust = _trustLabel(h.trustLevel);
   const trustColor = _trustColor(h.trustLevel);
   const healthIcon = _healthIcon(h);
   const canRecover = h.recoveryModes.length > 0 && h.recoveryModes[0] !== 'no_recovery_available';
 
   return `
-    <div class="hp-card" data-harness="${_esc(h.id)}">
+    <div class="hp-card" data-harness="${escapeHtml(h.id)}">
       <div class="hp-card-header">
-        <span class="hp-label">${_esc(h.label)}</span>
+        <span class="hp-label">${escapeHtml(h.label)}</span>
         <span class="hp-badge hp-badge--trust" style="color:${trustColor}">${trust}</span>
       </div>
       <div class="hp-card-meta">
-        <span class="hp-kind">${_esc(h.kind)}</span>
+        <span class="hp-kind">${escapeHtml(h.kind)}</span>
         <span class="hp-sep">·</span>
-        <span class="hp-transport">${_esc(h.transport)}</span>
+        <span class="hp-transport">${escapeHtml(h.transport)}</span>
         <span class="hp-sep">·</span>
         <span class="hp-health">${healthIcon}</span>
       </div>
@@ -112,7 +103,7 @@ function _harnessCard(h: HarnessDescriptor): string {
         h.recoveryModes.length > 0
           ? `
         <div class="hp-recovery-modes">
-          ${h.recoveryModes.map((m) => `<span class="hp-rm-chip">${_esc(m)}</span>`).join('')}
+          ${h.recoveryModes.map((m) => `<span class="hp-rm-chip">${escapeHtml(m)}</span>`).join('')}
         </div>
       `
           : ''
@@ -121,7 +112,7 @@ function _harnessCard(h: HarnessDescriptor): string {
         ${
           canRecover
             ? `
-          <button class="hp-btn hp-btn--recover" data-harness="${_esc(h.id)}" title="Abrir plan de recuperación" aria-label="Abrir plan de recuperación para ${_esc(h.id)}">
+          <button class="hp-btn hp-btn--recover" data-harness="${escapeHtml(h.id)}" title="Abrir plan de recuperación" aria-label="Abrir plan de recuperación para ${escapeHtml(h.id)}">
             🔧 Recovery
           </button>
         `
@@ -176,7 +167,7 @@ function _healthIcon(h: HarnessDescriptor): string {
   const k = h.health?.kind;
   if (k === 'static') {
     const s = h.health?.status;
-    return s === 'ok' ? '✔' : s === 'warn' ? '⚠' : '✘';
+    return s === 'healthy' ? '✔' : s === 'degraded' ? '⚠' : s === 'unhealthy' ? '✘' : '—';
   }
   if (k === 'command') return '⌘';
   if (k === 'http') return '🌐';
@@ -202,10 +193,3 @@ function _getOrCreate(): HTMLElement {
 }
 
 // ─── Misc ─────────────────────────────────────────────────────────────────────
-function _esc(s: unknown): string {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}

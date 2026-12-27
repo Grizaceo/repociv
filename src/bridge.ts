@@ -14,7 +14,6 @@ import {
   setBridgeStatus,
   setOperationTicker,
   showNotification,
-  updateGpuBar,
 } from './ui/index.ts';
 import { cfg } from './gameConfig.ts';
 import { expireApproval } from './ui/approvalCards.ts';
@@ -31,14 +30,16 @@ import { dispatchBridgeEvent, type MessageContext } from './bridgeMessageHandler
 import { externalAgentEvents, fetchExternalAgents } from './externalAgents.ts';
 import { ownSessionEvents, fetchOwnSessions } from './ownSessions.ts';
 import { registerPoll, type PollUnregister } from './ui/pollScheduler.ts';
+import { EventBatcher } from './rts/eventBatcher.ts';
 
 const DEMO_INTERVAL_MS = 30_000;
 const OFFLINE_DEMO_THRESHOLD_MS = 10_000;
 
 export class BridgeEvents {
+  /** RTS hito 3: one frame of transport events, stale progress coalesced. */
+  readonly batcher = new EventBatcher((evt) => this.handleBridgeEvent(evt));
   private state: GameState;
   private stopHealthPoll: PollUnregister | null = null;
-  private stopGpuPoll: PollUnregister | null = null;
   private stopExternalAgentsPoll: PollUnregister | null = null;
   private reconnectDelay = 1000;
   private offlineSince: number | null = null;
@@ -88,10 +89,6 @@ export class BridgeEvents {
       10_000,
       { immediate: false, phaseMs: 5_000 },
     );
-    this.stopGpuPoll = registerPoll('bridge:gpu', () => void this.fetchGpu(), 5_000, {
-      immediate: false,
-      phaseMs: 2_500,
-    });
   }
 
   /** Discover the WebSocket URL from the bridge /ws endpoint */
@@ -131,7 +128,7 @@ export class BridgeEvents {
       logEvent(`Evento inválido descartado (${reason})`, 'warn');
       return;
     }
-    this.handleBridgeEvent(evt);
+    this.batcher.push(evt);
   }
 
   // ─── WebSocket transport (primary) ──────────────────────────────────────
@@ -170,10 +167,6 @@ export class BridgeEvents {
     });
 
     this.ws.connect();
-  }
-
-  private _sendViaWs(type: string, payload: Record<string, unknown>): boolean {
-    return this.ws?.send({ type, ...payload }) ?? false;
   }
 
   // ─── SSE transport (fallback) ───────────────────────────────────────────
@@ -333,23 +326,6 @@ export class BridgeEvents {
     }
   }
 
-  private async fetchGpu() {
-    if (!this.bridgeOnline) return;
-    try {
-      const res = await fetch(bridgeUrl('/gpu'), { headers: this._authHeaders() });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          vramUsed?: number;
-          vramTotal?: number;
-          temp?: number;
-        } | null;
-        updateGpuBar(data);
-      }
-    } catch {
-      // GPU endpoint optional
-    }
-  }
-
   handleBridgeEvent(evt: BridgeEvent) {
     // Pure dispatch — all per-event logic lives in bridgeMessageHandlers.ts.
     // The BridgeEvents class only owns transport, health, and demo mode;
@@ -384,22 +360,6 @@ export class BridgeEvents {
     return this._ctx;
   }
 
-  async sendApproval(commandId: string, approved: boolean) {
-    // Prefer WS for approvals
-    if (this.wsConnected) {
-      this._sendViaWs('approval', { id: commandId, approved });
-      return;
-    }
-    const res = await fetch(bridgeUrl(`/approvals/${encodeURIComponent(commandId)}/approve`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...this._authHeaders() },
-      body: JSON.stringify({ approved }),
-    });
-    if (!res.ok) {
-      logEvent(`Error al ${approved ? 'aprobar' : 'rechazar'} comando ${commandId}`, 'warn');
-    }
-  }
-
   // NOTE: the legacy send(type, payload) wrapper was removed (A1). It shipped
   // {type, ...payload} with no `target` over the WS command channel, and
   // bridge.py rejected it. Commands go through sendCommand() (HTTP /commands);
@@ -410,10 +370,6 @@ export class BridgeEvents {
     if (this.stopHealthPoll) {
       this.stopHealthPoll();
       this.stopHealthPoll = null;
-    }
-    if (this.stopGpuPoll) {
-      this.stopGpuPoll();
-      this.stopGpuPoll = null;
     }
     if (this.stopExternalAgentsPoll) {
       this.stopExternalAgentsPoll();

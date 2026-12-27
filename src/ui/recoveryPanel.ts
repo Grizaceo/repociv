@@ -7,6 +7,7 @@ import type { RecoveryPlan } from '../recoveryClient';
 import { requestRecoveryPlan } from '../recoveryClient';
 import { ensurePanel, hidePanel, showPanel, bindPanelAction } from './panelShell.ts';
 import { trackPanelOpen } from './analytics.ts';
+import { escapeHtml } from './escapeHtml.ts';
 
 // ─── Module state ───────────────────────────────────────────────────────────────
 let _panel: HTMLElement | null = null;
@@ -65,7 +66,7 @@ function _renderError(msg: string) {
   body.innerHTML = `
     <div class="rp-error">
       <div class="rp-error-title">⚠ No se pudo generar el plan</div>
-      <div class="rp-error-msg">${_esc(msg)}</div>
+      <div class="rp-error-msg">${escapeHtml(msg)}</div>
       <button class="rp-btn rp-btn--retry" id="rp-retry" aria-label="Reintentar generar plan de recuperación">Reintentar</button>
     </div>
   `;
@@ -91,7 +92,7 @@ function _render() {
     <!-- Recovery mode badge -->
     <div class="rp-mode-row">
       <span class="rp-mode-label">Modo</span>
-      <span class="rp-mode-chip">${_esc(mode)}</span>
+      <span class="rp-mode-chip">${escapeHtml(mode)}</span>
     </div>
 
     <!-- Rationale notes -->
@@ -99,7 +100,7 @@ function _render() {
       notes.length > 0
         ? `
       <div class="rp-notes">
-        ${notes.map((n) => `<p class="rp-note">${_esc(n)}</p>`).join('')}
+        ${notes.map((n) => `<p class="rp-note">${escapeHtml(n)}</p>`).join('')}
       </div>
     `
         : ''
@@ -116,8 +117,8 @@ function _render() {
             📋 Copiar
           </button>
         </div>
-        ${cwd ? `<div class="rp-cwd">cwd: <code>${_esc(cwd)}</code></div>` : ''}
-        <pre class="rp-command-pre">${_esc(command ?? '')}</pre>
+        ${cwd ? `<div class="rp-cwd">cwd: <code>${escapeHtml(cwd)}</code></div>` : ''}
+        <pre class="rp-command-pre">${escapeHtml(command ?? '')}</pre>
       </div>
     `
         : ''
@@ -128,8 +129,8 @@ function _render() {
         ? `
       <div class="rp-session-block">
         <div class="rp-session-label">tmux session</div>
-        <code class="rp-session-name">${_esc(session ?? '')}</code>
-        <p class="rp-session-hint">Usa <code>tmux attach -t ${_esc(session ?? '')}</code> para reconectar.</p>
+        <code class="rp-session-name">${escapeHtml(session ?? '')}</code>
+        <p class="rp-session-hint">Usa <code>tmux attach -t ${escapeHtml(session ?? '')}</code> para reconectar.</p>
       </div>
     `
         : ''
@@ -137,7 +138,7 @@ function _render() {
 
     <!-- Footer -->
     <div class="rp-footer">
-      <span class="rp-harness-id">harness: ${_esc(_currentHarnessId)}</span>
+      <span class="rp-harness-id">harness: ${escapeHtml(_currentHarnessId)}</span>
       <button class="rp-btn rp-btn--close" id="rp-close-panel" aria-label="Cerrar panel de recuperación">Cerrar</button>
     </div>
   `;
@@ -194,10 +195,3 @@ function _getOrCreate(): HTMLElement {
 }
 
 // ─── Misc ─────────────────────────────────────────────────────────────────────
-function _esc(s: unknown): string {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}

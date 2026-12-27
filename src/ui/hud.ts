@@ -67,9 +67,6 @@ const lucideIcons = {
 type LucideApi = { createIcons: typeof createIcons; icons: typeof lucideIcons };
 (window as unknown as { lucide: LucideApi }).lucide = { createIcons, icons: lucideIcons };
 
-let loadingText: HTMLElement | null = null;
-let loadingFill: HTMLElement | null = null;
-
 /**
  * Inicializa las librerías externas cargadas por CDN (Lucide, Auto-animate)
  */
@@ -83,24 +80,6 @@ export function initExternalLibs() {
   const hudOverlay = document.getElementById('hud-overlay');
   if (hudOverlay) {
     autoAnimate(hudOverlay);
-  }
-}
-
-export function showLoadingProgress(pct: number, text: string) {
-  if (!loadingText) loadingText = document.getElementById('loading-text');
-  if (!loadingFill) loadingFill = document.getElementById('loading-fill');
-  if (loadingText) loadingText.textContent = text;
-  if (loadingFill) loadingFill.style.width = `${pct}%`;
-}
-
-export function hideLoadingScreen() {
-  const screen = document.getElementById('loading-screen');
-  if (screen) {
-    screen.style.opacity = '0';
-    screen.style.pointerEvents = 'none';
-    setTimeout(() => {
-      screen.style.display = 'none';
-    }, 600);
   }
 }
 

@@ -3,6 +3,7 @@
 
 import { loadConfig, saveConfig, resetConfig, type GameConfig } from '../gameConfig.ts';
 import { mountHudWindow } from './hudWindow.ts';
+import { mountAgentConnectSection } from './agentConnectSection.ts';
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let isOpen = false;
@@ -61,6 +62,10 @@ function render() {
   const modelInput = panel.querySelector<HTMLInputElement>('#set-models')!;
   modelInput.value = c.models.allowed.join(', ');
 
+  // Connections are read fresh from the bridge every time the panel opens.
+  const conn = panel.querySelector<HTMLElement>('#set-agent-connect');
+  if (conn) void mountAgentConnectSection(conn);
+
   panel.classList.remove('hidden');
 }
 
@@ -80,6 +85,11 @@ function buildDOM() {
     </div>
 
     <div class="settings-body">
+      <section class="settings-section">
+        <h3 class="settings-section-title">Conexiones — CLIs agénticos</h3>
+        <div id="set-agent-connect" class="agent-conn"></div>
+      </section>
+
 
       <!-- ── FATIGUE THRESHOLDS ────────────────────────────────────────────── -->
       <section class="settings-section">

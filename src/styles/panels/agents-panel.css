@@ -234,9 +234,6 @@ body.local-view #agents-panel {
 .agents-busy--thinking {
   color: var(--ui-gold);
 }
-.agents-foot--busy {
-  color: var(--ui-gold);
-}
 
 /* ── RepoCiv own units ─────────────────────────────────────────────────── */
 .agents-own-list {

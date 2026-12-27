@@ -308,7 +308,7 @@ def test_post_commands_endpoint_limit_drains_after_burst(monkeypatch):
     fresh = EndpointRateLimiter(capacities={"post_commands": 10})
     monkeypatch.setattr(bridge, "_endpoint_rate_limiter", fresh)
 
-    import routes.core as core_routes
+    from server.routes import core as core_routes
     # Stub the command handler so we don't actually try to run an agent
     monkeypatch.setattr(
         "server.bridge._handle_command",

@@ -14,7 +14,7 @@ import type { WonderManifest } from './types.ts';
 // served by GET /api/wonders) and are hydrated at runtime via loadWonders().
 // Out-of-the-box only La Gaceta (native) is active; see docs/CUSTOM_WONDERS.md
 // to connect your own.
-export const WONDER_MANIFESTS = {
+const WONDER_MANIFESTS = {
   gaceta: {
     id: 'gaceta',
     title: 'La Gaceta Imperial',
@@ -93,9 +93,22 @@ function _ensureInit(): void {
  *  Idempotent: only refetches when ``force`` or after invalidation. On any
  *  failure (bridge down) the static gaceta fallback stays in place so the UI
  *  never crashes. Returns the current manifest list. */
-export async function loadWonders(force = false): Promise<WonderManifest[]> {
+let _inflight: Promise<WonderManifest[]> | null = null;
+
+export function loadWonders(force = false): Promise<WonderManifest[]> {
   _ensureInit();
-  if (_loaded && !force) return listWonders();
+  if (_loaded && !force) return Promise.resolve(listWonders());
+  // Boot starts this fetch early (main.ts) and asks again later: share the
+  // request instead of sending it twice.
+  if (_inflight && !force) return _inflight;
+  const run = fetchWonders().finally(() => {
+    if (_inflight === run) _inflight = null;
+  });
+  _inflight = run;
+  return run;
+}
+
+async function fetchWonders(): Promise<WonderManifest[]> {
   try {
     const res = await fetch(bridgeUrl('/api/wonders'), { headers: bridgeHeaders() });
     if (res.ok) {
@@ -146,11 +159,6 @@ export function getWonder(id: string): WonderManifest | undefined {
   return _registry.get(id);
 }
 
-export function isWonderEnabled(id: string): boolean {
-  _ensureInit();
-  return _registry.get(id)?.defaultEnabled ?? false;
-}
-
 export function getWonderActions(id: string): WonderManifest['actions'] {
   _ensureInit();
   return _registry.get(id)?.actions ?? [];
@@ -159,10 +167,4 @@ export function getWonderActions(id: string): WonderManifest['actions'] {
 export function getWonderOptionalFeatures(id: string): WonderManifest['optionalFeatures'] {
   _ensureInit();
   return _registry.get(id)?.optionalFeatures ?? [];
-}
-
-export function isActionOptIn(id: string, actionId: string): boolean {
-  _ensureInit();
-  const action = _registry.get(id)?.actions.find((a) => a.id === actionId);
-  return action?.requiresUserOptIn ?? false;
 }

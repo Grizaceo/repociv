@@ -40,6 +40,7 @@ export default tseslint.config(
     files: [
       'src/main.ts',
       'src/renderer.ts',
+      'src/renderer/hudOverlays.ts', // moved out of renderer.ts (same two sinks)
       'src/three/TilePopup3D.ts',
       'src/ui/agentProfileStrip.ts',
       'src/ui/agentsPanel.ts',

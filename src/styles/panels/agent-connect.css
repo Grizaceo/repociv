@@ -1,0 +1,116 @@
+/* Configuración › Conexiones — CLIs agénticos (src/ui/agentConnectSection.ts) */
+.agent-conn-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.agent-conn-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-dark);
+  font-family: var(--font-ui);
+}
+.agent-conn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-text-dim);
+}
+.agent-conn-row--ok .agent-conn-dot {
+  background: var(--ui-green, #6fbf6f);
+  box-shadow: 0 0 6px var(--ui-green, #6fbf6f);
+}
+.agent-conn-row--warn .agent-conn-dot {
+  background: var(--ui-gold-bright);
+}
+.agent-conn-row--error .agent-conn-dot {
+  background: var(--ui-danger, #c0504d);
+}
+.agent-conn-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.agent-conn-name {
+  color: var(--ui-gold-bright);
+  font-weight: 600;
+}
+.agent-conn-state {
+  color: var(--ui-text);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.agent-conn-path {
+  flex-basis: 100%;
+  color: var(--ui-text-dim);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-conn-path code,
+.agent-conn-toollist code {
+  font-family: var(--font-mono);
+}
+.agent-conn-err {
+  flex-basis: 100%;
+  color: var(--ui-danger, #c0504d);
+  font-size: var(--text-xs);
+}
+.agent-conn-btn {
+  background: transparent;
+  border: 1px solid var(--ui-gold);
+  color: var(--ui-gold);
+  padding: 3px 10px;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.agent-conn-btn:hover:not(:disabled) {
+  color: var(--ui-gold-bright);
+  border-color: var(--ui-gold-bright);
+}
+.agent-conn-btn--quiet {
+  border-color: var(--ui-border);
+  color: var(--ui-text-dim);
+}
+.agent-conn-btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.agent-conn-msg {
+  min-height: 1em;
+  color: var(--ui-text);
+  font-size: var(--text-xs);
+}
+.agent-conn-tools summary {
+  cursor: pointer;
+  color: var(--ui-gold);
+}
+.agent-conn-toollist {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.agent-conn-toollist li {
+  border: 1px solid var(--ui-border);
+  padding: 1px 6px;
+  font-size: var(--text-xs);
+  color: var(--ui-text);
+}
+.agent-conn-toollist--writes li {
+  border-color: var(--ui-gold);
+}

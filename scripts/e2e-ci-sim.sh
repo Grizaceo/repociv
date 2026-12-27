@@ -7,7 +7,7 @@
 # missing elements. This script recreates exactly that environment:
 #
 #   * demo-workspace as REPOCIV_MAP_ROOT / WORKSPACE_ROOT / REPOCIV_REPOS_ROOT
-#   * a seeded state file (same node block as the CI step)
+#   * a seeded state file (scripts/seed-demo-state.mjs, as in CI)
 #   * isolated XDG_STATE_HOME and REPOCIV_CONFIG_DIR, and no local .env (bridge
 #     stores and ledger writes stay out of the live ~/.repociv)
 #   * ports 5373-5375 (CI-equivalent, never the live dev stack on 5273-5275)
@@ -40,21 +40,7 @@ fi
 rm -rf "${TMP}"
 mkdir -p "${TMP}"
 
-# Same seed as the "Seed demo workspace state for e2e" CI step.
-DEMO_ROOT="${ROOT}" STATE_FILE="${TMP}/state.json" node -e '
-  const fs = require("node:fs");
-  const root = process.env.DEMO_ROOT;
-  const repos = fs.readdirSync(root, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !d.name.startsWith("."))
-    .map((d) => `${root}/${d.name}`)
-    .sort();
-  const now = new Date().toISOString();
-  fs.writeFileSync(process.env.STATE_FILE, JSON.stringify({
-    version: 1,
-    activeRoot: root,
-    roots: { [root]: { selectedRepoPaths: repos, addedAt: now, lastSeen: now } },
-  }, null, 2));
-'
+node scripts/seed-demo-state.mjs "${ROOT}" "${TMP}/state.json"
 
 export REPOCIV_MAP_ROOT="${ROOT}"
 export WORKSPACE_ROOT="${ROOT}"

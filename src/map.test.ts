@@ -455,11 +455,7 @@ describe('generateWorld', () => {
           }),
         };
       }
-      if (
-        input.startsWith('/api/files/') ||
-        input.startsWith('/api/skill-health/') ||
-        input.startsWith('/api/session-tint/')
-      ) {
+      if (input.startsWith('/api/files/') || input.startsWith('/api/city-status?')) {
         return { ok: false, json: async () => ({}) };
       }
       throw new Error(`unexpected fetch ${input}`);
@@ -541,11 +537,7 @@ describe('generateWorld', () => {
           }),
         };
       }
-      if (
-        input.startsWith('/api/files/') ||
-        input.startsWith('/api/skill-health/') ||
-        input.startsWith('/api/session-tint/')
-      ) {
+      if (input.startsWith('/api/files/') || input.startsWith('/api/city-status?')) {
         return { ok: false, json: async () => ({}) };
       }
       throw new Error(`unexpected fetch ${input}`);
@@ -727,11 +719,7 @@ describe('generateWorld', () => {
             }),
           };
         }
-        if (
-          input.startsWith('/api/files/') ||
-          input.startsWith('/api/skill-health/') ||
-          input.startsWith('/api/session-tint/')
-        ) {
+        if (input.startsWith('/api/files/') || input.startsWith('/api/city-status?')) {
           return { ok: false, json: async () => ({}) };
         }
         throw new Error(`unexpected fetch ${input}`);
@@ -802,7 +790,7 @@ describe('generateWorld', () => {
       if (input.startsWith('/api/files/')) {
         return { ok: true, json: async () => ({ files: [] }) };
       }
-      if (input.startsWith('/api/skill-health/') || input.startsWith('/api/session-tint/')) {
+      if (input.startsWith('/api/city-status?')) {
         return { ok: false, json: async () => ({}) };
       }
       throw new Error(`unexpected fetch ${input}`);

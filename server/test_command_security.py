@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from server import agent_runner, repo_roots_state
+from server import command_schema as _cs
 from server.command_schema import validate_command
 from server.routes.core import _validate_command_target
 
@@ -257,3 +258,75 @@ def test_repo_less_main_never_falls_back_to_cli(monkeypatch):
     )
     assert ok is False
     assert output == "gateway unavailable"
+
+
+def test_command_target_and_payload_size_limits():
+    """Oversized targets / payloads are refused before any policy or dispatch."""
+    from server.command_schema import _MAX_STRING_LEN, CommandValidationError
+
+    ok = validate_command({"type": "unit_command", "target": "x" * _MAX_STRING_LEN, "payload": {}})
+    assert len(ok.target) == _MAX_STRING_LEN
+    with pytest.raises(CommandValidationError, match="target exceeds max length"):
+        validate_command({"type": "unit_command", "target": "x" * (_MAX_STRING_LEN + 1), "payload": {}})
+
+
+# ─── Client-supplied risk can raise the level but never lower it ─────────────
+#
+# validate_command() used to take the "risk" field from the client as-is. A
+# WebSocket passthrough command such as {"type": "git_commit", "risk": "low"}
+# then reached policy.decide(), the approval card and the YAML overlay tagged
+# "low". The server's own table (COMMAND_RISK) is now a floor.
+
+_RISK_ORDER = ["low", "medium", "high", "destructive"]
+
+
+@pytest.mark.parametrize("cmd_type", sorted(_cs.COMMAND_RISK))
+@pytest.mark.parametrize("supplied", _RISK_ORDER)
+def test_client_risk_never_lowers_the_server_default(cmd_type, supplied):
+    default = _cs.COMMAND_RISK[cmd_type]
+    cmd = _cs.validate_command({"type": cmd_type, "target": "main", "risk": supplied})
+    expected = max(default, supplied, key=_RISK_ORDER.index)
+    assert cmd.risk == expected
+
+
+def test_client_can_still_raise_the_risk_and_the_floor_applies():
+    from server import policy as _policy
+
+    cmd = _cs.validate_command({"type": "read_file", "target": "main", "risk": "high"})
+    assert cmd.risk == "high"
+    assert _policy.decide(cmd)[0] == "approve"
+
+
+def test_unknown_type_with_low_risk_stays_medium():
+    cmd = _cs.validate_command({"type": "made_up", "target": "main", "risk": "low"})
+    assert cmd.risk == "medium"
+
+
+def test_invalid_client_risk_falls_back_to_the_default():
+    cmd = _cs.validate_command({"type": "delete_file", "target": "x", "risk": "none"})
+    assert cmd.risk == "destructive"
+
+
+def test_low_risk_tag_cannot_dodge_an_operator_overlay_rule(tmp_path, monkeypatch):
+    """An operator rule keyed on risk must still see the real risk."""
+    from server import policies_yaml as pyaml
+    from server import policy as _policy
+
+    policies_dir = tmp_path / "policies.d"
+    policies_dir.mkdir()
+    (policies_dir / "block-high.yaml").write_text(
+        """policies:
+  - name: block_high_risk
+    applies_to: {risk_levels: [high, destructive]}
+    effect: {decision: blocked, reason: operator blocks high risk}
+""",
+        encoding="utf-8",
+    )
+    pyaml.reset_for_tests(policies_dir)
+    try:
+        cmd = _cs.validate_command({"type": "git_commit", "target": "main", "risk": "low"})
+        decision, reason = _policy.decide(cmd)
+    finally:
+        pyaml.reset_for_tests()
+    assert decision == "blocked"
+    assert "operator blocks high risk" in reason

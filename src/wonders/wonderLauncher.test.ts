@@ -7,8 +7,6 @@ import {
   launchWonder,
   pollWonderUntilReady,
   resolveMountUrl,
-  setAutoStartWondersEnabled,
-  stopWonder,
 } from './wonderLauncher.ts';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -224,15 +222,6 @@ describe('wonderLauncher client (F3)', () => {
     expect(out.status).toBe('ready');
   });
 
-  it('stopWonder POSTs to /stop', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, id: 'mi-servicio' }));
-    const out = await stopWonder('mi-servicio');
-    const firstCall = fetchMock.mock.calls[0]!;
-    expect(firstCall[0]).toBe('/bridge/api/wonders/mi-servicio/stop');
-    expect((firstCall[1] as RequestInit).method).toBe('POST');
-    expect(out.ok).toBe(true);
-  });
-
   // ─── localStorage helpers ──────────────────────────────────────────────
 
   describe('autoStartWonders localStorage flag', () => {
@@ -258,17 +247,6 @@ describe('wonderLauncher client (F3)', () => {
     });
 
     it('defaults to ON (no key set)', () => {
-      expect(isAutoStartWondersEnabled()).toBe(true);
-    });
-
-    it('setAutoStartWondersEnabled(false) → reads false', () => {
-      setAutoStartWondersEnabled(false);
-      expect(isAutoStartWondersEnabled()).toBe(false);
-    });
-
-    it('setAutoStartWondersEnabled(true) → reads true even if key is "false"', () => {
-      setAutoStartWondersEnabled(false);
-      setAutoStartWondersEnabled(true);
       expect(isAutoStartWondersEnabled()).toBe(true);
     });
 

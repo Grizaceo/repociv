@@ -154,24 +154,31 @@ describe('wonder manifest registry', () => {
       await loadWonders();
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    // Boot asks early (to overlap the loading screen) and again before building
+    // the map: both callers share one request.
+    it('shares one request between callers that ask while it is in flight', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const fetchMock = vi.fn(async () => {
+        await gate;
+        return { ok: true, json: async () => fakeBackendManifests() };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const { loadWonders, getWonder } = await import('./manifest.ts');
+      const first = loadWonders();
+      const second = loadWonders();
+      release();
+      await Promise.all([first, second]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(getWonder('mi-servicio')).toBeDefined();
+    });
   });
 
   describe('getWonder', () => {
     it('returns undefined for unknown id', async () => {
       const { getWonder } = await import('./manifest.ts');
       expect(getWonder('nonexistent')).toBeUndefined();
-    });
-  });
-
-  describe('isWonderEnabled', () => {
-    it('returns true for the native gaceta', async () => {
-      const { isWonderEnabled } = await import('./manifest.ts');
-      expect(isWonderEnabled('gaceta')).toBe(true);
-    });
-
-    it('returns false for unknown wonders', async () => {
-      const { isWonderEnabled } = await import('./manifest.ts');
-      expect(isWonderEnabled('nonexistent')).toBe(false);
     });
   });
 
@@ -209,28 +216,6 @@ describe('wonder manifest registry', () => {
     it('returns empty array for unknown wonder', async () => {
       const { getWonderOptionalFeatures } = await import('./manifest.ts');
       expect(getWonderOptionalFeatures('nonexistent')).toEqual([]);
-    });
-  });
-
-  describe('isActionOptIn', () => {
-    it('returns true for opt-in actions', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('gaceta', 'foreign_relations_report')).toBe(true);
-    });
-
-    it('returns false for safe default-on actions', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('gaceta', 'open')).toBe(false);
-    });
-
-    it('returns false for unknown action', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('gaceta', 'nonexistent')).toBe(false);
-    });
-
-    it('returns false for unknown wonder', async () => {
-      const { isActionOptIn } = await import('./manifest.ts');
-      expect(isActionOptIn('nonexistent', 'open')).toBe(false);
     });
   });
 

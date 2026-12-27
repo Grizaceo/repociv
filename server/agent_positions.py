@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from server.suvadu_tracker import Observation
+    from server.suvadu_parse import Observation
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _EVENTS = frozenset({"session_start", "turn_start", "tool_use", "turn_end", "session_end", "position"})

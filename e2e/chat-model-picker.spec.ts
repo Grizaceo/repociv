@@ -108,8 +108,10 @@ async function seedRepoSelection(page: Page) {
     .map((r) => r.path)
     .filter((p): p is string => typeof p === 'string' && p.length > 0)
     .slice(0, 12);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate((p) => {
+  // Seed before the first load. Opening '/' unseeded boots the default 3D map,
+  // and on a runner without a GPU that work outlives the page and starves the
+  // next one.
+  await page.addInitScript((p) => {
     window.localStorage.setItem(
       'repociv:selected-repos:v1',
       JSON.stringify({

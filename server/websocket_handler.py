@@ -156,7 +156,6 @@ async def _rate_check(ws: websockets.asyncio.server.ServerConnection) -> bool:
         return True
 
 
-# ─── WS event loop access (for sync → async broadcast) ────────────────────────
 async def _do_broadcast(event: dict[str, Any]) -> None:
     """Async internal broadcast to all connected WS clients."""
     if not _connections:

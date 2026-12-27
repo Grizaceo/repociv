@@ -163,3 +163,71 @@ def test_post_origin_boundary(monkeypatch):
         server.shutdown()
         server.server_close()
         thread.join()
+# ─── The handler itself ──────────────────────────────────────────────────────
+# The builder tests above never reach BridgeHandler._cors; a handler that
+# echoed any Origin passed the whole suite. These pin the header it sends.
+import urllib.error  # noqa: E402
+import urllib.request  # noqa: E402
+
+import pytest  # noqa: E402
+
+from server.test_bridge_integration import _start_test_server  # noqa: E402
+
+
+@pytest.fixture
+def base(monkeypatch):
+    monkeypatch.setattr(bridge, "_ALLOWED_ORIGINS", {"http://localhost:5273", "http://100.64.0.7:5273"})
+    monkeypatch.setattr(bridge, "REPOCIV_PORT", 5273)
+    server, url = _start_test_server()
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _acao(url: str, origin: str | None, method: str = "GET") -> str | None:
+    headers = {"Origin": origin} if origin else {}
+    req = urllib.request.Request(url, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=3) as resp:
+        return resp.headers.get("Access-Control-Allow-Origin")
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:5273", "http://100.64.0.7:5273"])
+def test_handler_echoes_allowlisted_origin(base, origin):
+    assert _acao(f"{base}/health", origin) == origin
+    assert _acao(f"{base}/health", origin, method="OPTIONS") == origin
+
+
+@pytest.mark.parametrize("origin", ["http://evil.example", "http://localhost:9999", "null", None])
+def test_handler_never_echoes_other_origins(base, origin):
+    for method in ("GET", "OPTIONS"):
+        got = _acao(f"{base}/health", origin, method=method)
+        assert got == "http://localhost:5273"
+
+
+# ─── Foreign pages against the auth-off bridge ───────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("method", "headers", "refused"),
+    [
+        ("POST", {"Origin": "https://evil.example"}, True),
+        ("POST", {"Origin": "null"}, True),
+        ("GET", {"Host": "evil.example:5274"}, True),  # DNS rebinding
+        ("POST", {"Origin": "http://localhost:5273"}, False),
+        ("POST", {}, False),
+        ("GET", {"Host": "localhost:5274"}, False),
+    ],
+)
+def test_auth_off_bridge_only_answers_local_clients(base, monkeypatch, method, headers, refused):
+    monkeypatch.setattr(bridge, "REPOCIV_TOKEN", "")
+    path, body = ("/commands", b"{}") if method == "POST" else ("/missions", None)
+    req = urllib.request.Request(base + path, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            status = resp.status
+    except urllib.error.HTTPError as err:
+        status = err.code
+    # Foreign Origin on a POST is stopped before auth (403); DNS rebinding by auth (401).
+    assert (status in (401, 403)) is refused

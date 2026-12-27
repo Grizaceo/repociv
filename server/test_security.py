@@ -136,17 +136,20 @@ def test_enforce_token_rejects_under_32(bad_token):
 
 def test_enforce_token_exactly_32_passes():
     """A 32-char token is the minimum valid length (boundary)."""
-    enforce_token_policy(
-        token="x" * 32, bind_host="127.0.0.1", remote=False, component="bridge"
-    )
-    # No exception, no warning.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # any warning fails the test
+        enforce_token_policy(
+            token="x" * 32, bind_host="127.0.0.1", remote=False, component="bridge"
+        )
 
 
 def test_enforce_token_64_passes_non_loopback():
     """A 64-char token + non-loopback bind is safe (case 2 satisfied)."""
-    enforce_token_policy(
-        token="x" * 64, bind_host="0.0.0.0", remote=True, component="bridge"
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        enforce_token_policy(
+            token="x" * 64, bind_host="0.0.0.0", remote=True, component="bridge"
+        )
 
 
 def test_enforce_token_short_component_label_in_error(capfd):

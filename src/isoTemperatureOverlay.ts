@@ -5,7 +5,6 @@ import { monoFont } from './isoRenderStyle.ts';
 interface IsoTemperatureOverlayState {
   ctx: CanvasRenderingContext2D;
   tokens: Record<string, string>;
-  spawnBreath: (x: number, y: number) => void;
 }
 
 interface IsoTemperatureWorld {
@@ -62,13 +61,6 @@ export function drawIsoTemperatureOverlay(
       ctx.font = `9px ${monoFont(state)}`;
       const arrow = climate.temperature < climate.targetTemperature ? '▲' : '▼';
       ctx.fillText(`${arrow} ${climate.targetTemperature.toFixed(1)}°C`, base.px, base.py + 18);
-    }
-
-    if (climate.temperature < 10 && Math.random() < 0.02) {
-      const rx = room.x + Math.random() * room.width;
-      const ry = room.y + Math.random() * room.height;
-      const p = isoProject(rx, ry);
-      state.spawnBreath(p.px, p.py);
     }
   }
 

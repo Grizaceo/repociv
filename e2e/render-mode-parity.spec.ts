@@ -36,9 +36,11 @@ const SEED_REPOS = ['/tmp/repociv-fixtures/repo-alpha', '/tmp/repociv-fixtures/r
 async function bootWithMode(page: Page, mode: 'flat' | 'webgl') {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.evaluate(
+  // Seed before the first load, so each test boots the map once. Only when the
+  // key is missing: a later navigation has to find what the app itself stored.
+  await page.addInitScript(
     ([mode, repos]) => {
+      if (window.localStorage.getItem('repociv:renderer') !== null) return;
       window.localStorage.setItem('repociv:renderer', mode);
       // CI has no Hermes harness: the degraded-mode banner is a fixed
       // strip over the top bar that intercepts pointer events (measured in
@@ -55,7 +57,7 @@ async function bootWithMode(page: Page, mode: 'flat' | 'webgl') {
     },
     [mode, SEED_REPOS] as const,
   );
-  await page.goto(`/?renderer=${mode}`, { waitUntil: 'networkidle' });
+  await page.goto(`/?renderer=${mode}`);
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 20_000 });
   if (
     await page
@@ -71,6 +73,9 @@ async function bootWithMode(page: Page, mode: 'flat' | 'webgl') {
     await expect(page.locator('#repo-onboarding')).toBeHidden({ timeout: 20_000 });
   }
   await expect(page.locator('#main-canvas')).toBeVisible();
+  // The boot finished: scene built, assets in, HUD wired. (The network never
+  // goes quiet while the 3D props stream in, so 'networkidle' is no signal.)
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', '1', { timeout: 60_000 });
   return errors;
 }
 
@@ -119,9 +124,9 @@ test.describe('hex2d ↔ WebGL parity', () => {
   });
 
   test('legacy iso25d in localStorage is migrated to webgl', async ({ page }) => {
-    await page.goto('/');
-    await page.evaluate(
+    await page.addInitScript(
       ([repos]) => {
+        if (window.localStorage.getItem('repociv:renderer') !== null) return;
         window.localStorage.setItem('repociv:renderer', 'iso25d');
         // CI has no Hermes harness: the degraded-mode banner is a fixed
         // strip over the top bar that intercepts pointer events (measured in

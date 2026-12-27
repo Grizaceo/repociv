@@ -9,17 +9,18 @@
 //   - /api/repo/inspect   — inspect arbitrary path
 //   - /api/git/:name      — git status
 //   - /api/files/:name    — file listing
-//   - /api/skill-health/  — skill metadata freshness
-//   - /api/session-tint/  — session recency tint
+//   - /api/city-status    — skill freshness and last session per city
 //   - /event POST         — bridge event relay → Vite HMR WS
 
 import type { Plugin, Connect } from 'vite';
-import { execFileSync } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
+import { execFile, execFileSync } from 'node:child_process';
 import { readdirSync, statSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, basename, dirname, resolve } from 'node:path';
 import { homedir, platform } from 'node:os';
+import { promisify } from 'node:util';
 import type { ScannedRepo } from '../src/map.ts';
+import type { Tile } from '../src/types.ts';
 import {
   addRepoSelection,
   decodeRepoId,
@@ -50,11 +51,11 @@ export function expandUser(p: string): string {
 
 // ─── Repo scanning ────────────────────────────────────────────────────────────
 
-export function scanRepoPath(repoPath: string, rootPath?: string): ScannedRepo {
+export async function scanRepoPath(repoPath: string, rootPath?: string): Promise<ScannedRepo> {
   const resolvedRepoPath = resolve(repoPath);
   const exts: Record<string, number> = {};
   const population = countFiles(resolvedRepoPath, exts);
-  const { commits, days, hasGit } = gitStats(resolvedRepoPath);
+  const { commits, days, hasGit } = await gitStats(resolvedRepoPath);
   return {
     name: basename(resolvedRepoPath),
     path: encodeRepoId(resolvedRepoPath),
@@ -108,20 +109,23 @@ function runOut(executable: string, args: string[]): string {
   }
 }
 
-export function gitStats(repo: string): { commits: number; days: number; hasGit: boolean } {
+const execFileAsync = promisify(execFile);
+
+/** Async: git runs for every repo at once instead of holding the server one by one. */
+export async function gitStats(repo: string): Promise<{ commits: number; days: number; hasGit: boolean }> {
   if (!existsSync(join(repo, '.git'))) return { commits: 0, days: 999, hasGit: false };
-  try {
-    const commits = parseInt(runOut('git', ['-C', repo, 'rev-list', '--count', 'HEAD']), 10) || 0;
-    const lastTs = parseInt(runOut('git', ['-C', repo, 'log', '-1', '--format=%ct']), 10) || 0;
-    const days = lastTs === 0 ? 999 : Math.floor((Date.now() / 1000 - lastTs) / 86400);
-    return { commits, days, hasGit: true };
-  } catch {
-    return { commits: 0, days: 999, hasGit: true };
-  }
+  const git = (...args: string[]) =>
+    execFileAsync('git', ['-C', repo, ...args]).then((r) => parseInt(r.stdout, 10) || 0, () => 0);
+  const [commits, lastTs] = await Promise.all([
+    git('rev-list', '--count', 'HEAD'),
+    git('log', '-1', '--format=%ct'),
+  ]);
+  const days = lastTs === 0 ? 999 : Math.floor((Date.now() / 1000 - lastTs) / 86400);
+  return { commits, days, hasGit: true };
 }
 
 export function makeScanWorkspace(getMapRoot: () => string, getMapRoots?: () => string[]) {
-  let cachedRepos: ScannedRepo[] | null = null;
+  let cachedRepos: Promise<ScannedRepo[]> | null = null;
   let cachedRootsKey: string | null = null;
   let cwdReal: string | null = null;
   try {
@@ -130,9 +134,9 @@ export function makeScanWorkspace(getMapRoot: () => string, getMapRoots?: () => 
     cwdReal = resolve(process.cwd());
   }
 
-  function scanSingleRoot(mapRoot: string): ScannedRepo[] {
-    const repos: ScannedRepo[] = [];
-    if (!existsSync(mapRoot)) return repos;
+  async function scanSingleRoot(mapRoot: string): Promise<ScannedRepo[]> {
+    const repos: Promise<ScannedRepo>[] = [];
+    if (!existsSync(mapRoot)) return [];
     for (const entry of readdirSync(mapRoot)) {
       const full = join(mapRoot, entry);
       let st;
@@ -145,32 +149,28 @@ export function makeScanWorkspace(getMapRoot: () => string, getMapRoots?: () => 
         /* skip compare */
       }
       if (entry === 'repociv') continue;
-      const repo = scanRepoPath(full, mapRoot);
-      repos.push(repo);
+      repos.push(scanRepoPath(full, mapRoot));
     }
-    return repos;
+    return Promise.all(repos);
   }
 
-  function scanWorkspace(): ScannedRepo[] {
+  async function scanRoots(roots: string[]): Promise<ScannedRepo[]> {
+    const byPath = new Map<string, ScannedRepo>();
+    for (const repo of (await Promise.all(roots.map(scanSingleRoot))).flat()) {
+      const key = repo.repoPath ?? repo.path;
+      if (!byPath.has(key)) byPath.set(key, repo);
+    }
+    return [...byPath.values()];
+  }
+
+  function scanWorkspace(): Promise<ScannedRepo[]> {
     // Multi-root: scan all roots and deduplicate by resolved path
     const roots = getMapRoots ? getMapRoots() : [getMapRoot()];
     const rootsKey = roots.slice().sort().join('\0');
     if (cachedRepos && cachedRootsKey === rootsKey) return cachedRepos;
-
-    const seen = new Set<string>();
-    const repos: ScannedRepo[] = [];
-    for (const root of roots) {
-      for (const repo of scanSingleRoot(root)) {
-        const key = repo.repoPath ?? repo.path;
-        if (!seen.has(key)) {
-          seen.add(key);
-          repos.push(repo);
-        }
-      }
-    }
     cachedRootsKey = rootsKey;
-    cachedRepos = repos;
-    return repos;
+    cachedRepos = scanRoots(roots);
+    return cachedRepos;
   }
 
   return {
@@ -341,9 +341,9 @@ export function resolveRepoPathFromId(repoIdOrPath: string, currentMapRoot: stri
   return null;
 }
 
-function scanSelectedRepos(state: ReturnType<typeof loadState>): ScannedRepo[] {
+async function scanSelectedRepos(state: ReturnType<typeof loadState>): Promise<ScannedRepo[]> {
   const seen = new Set<string>();
-  const repos: ScannedRepo[] = [];
+  const repos: Promise<ScannedRepo>[] = [];
   for (const [rootPath, entry] of Object.entries(state.roots)) {
     for (const repoPath of entry.selectedRepoPaths) {
       const resolvedRepoPath = resolve(repoPath);
@@ -352,7 +352,49 @@ function scanSelectedRepos(state: ReturnType<typeof loadState>): ScannedRepo[] {
       repos.push(scanRepoPath(resolvedRepoPath, rootPath));
     }
   }
-  return repos;
+  return Promise.all(repos);
+}
+
+const DAY_MS = 86_400_000;
+
+/** Skill freshness and last Hermes session of each city. A session older than
+ *  30 days reads the same as none, so older files are never opened, and reading
+ *  newest first lets each name stop at its first match. */
+export function cityStatus(names: string[], hermesDir = join(homedir(), '.hermes')) {
+  const ageDays = (path: string) => (Date.now() - statSync(path).mtimeMs) / DAY_MS;
+  const status: Record<string, Pick<Tile, 'skillHealth' | 'sessionTint'>> = Object.create(null);
+  for (const name of names) {
+    let skillHealth: Tile['skillHealth'] = 'broken';
+    try {
+      const days = ageDays(join(hermesDir, 'skills', name));
+      skillHealth = days < 7 ? 'ok' : days < 30 ? 'stale' : 'broken';
+    } catch { /* no such skill */ }
+    status[name] = { skillHealth, sessionTint: 'fog' };
+  }
+  const pending = new Set(names);
+  const dir = join(hermesDir, 'sessions');
+  let recent: Array<{ path: string; days: number }> = [];
+  try {
+    recent = readdirSync(dir)
+      .filter((f) => f.endsWith('.jsonl'))
+      .flatMap((f) => {
+        const path = join(dir, f);
+        try { return [{ path, days: ageDays(path) }]; } catch { return []; }
+      })
+      .filter((f) => f.days < 30)
+      .sort((a, b) => a.days - b.days);
+  } catch { /* no Hermes sessions on this machine */ }
+  for (const { path, days } of recent) {
+    if (pending.size === 0) break;
+    let content: string;
+    try { content = readFileSync(path, 'utf8'); } catch { continue; }
+    for (const name of pending) {
+      if (!content.includes(name)) continue;
+      status[name]!.sessionTint = days < 7 ? 'bright' : 'normal';
+      pending.delete(name);
+    }
+  }
+  return status;
 }
 
 function respondJson(res: { setHeader: (name: string, value: string) => void; end: (body: string) => void }, body: unknown): void {
@@ -448,18 +490,18 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
     }
 
     if (path === '/api/repos' && req.method === 'GET') {
-      respondJson(res, scanWorkspace());
+      respondJson(res, await scanWorkspace());
       return;
     }
 
     if (path === '/api/repos/selected' && req.method === 'GET') {
-      respondJson(res, scanSelectedRepos(rootsState));
+      respondJson(res, await scanSelectedRepos(rootsState));
       return;
     }
 
     if (path === '/api/repos/refresh' && req.method === 'POST') {
       clearCache();
-      respondJson(res, { ok: true, count: scanWorkspace().length, selectedCount: scanSelectedRepos(rootsState).length });
+      respondJson(res, { ok: true, count: (await scanWorkspace()).length, selectedCount: (await scanSelectedRepos(rootsState)).length });
       return;
     }
 
@@ -561,7 +603,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
         }
         ensureRoot(rootsState, resolved);
         persistState();
-        respondJson(res, { ok: true, path: rootsState.activeRoot, count: scanWorkspace().length });
+        respondJson(res, { ok: true, path: rootsState.activeRoot, count: (await scanWorkspace()).length });
       } catch (e) {
         res.statusCode = 500;
         respondJson(res, { error: String(e) });
@@ -579,7 +621,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
         }
         ensureRoot(rootsState, pickedPath);
         persistState();
-        respondJson(res, { ok: true, path: rootsState.activeRoot, count: scanWorkspace().length });
+        respondJson(res, { ok: true, path: rootsState.activeRoot, count: (await scanWorkspace()).length });
       } catch (e) {
         res.statusCode = 400;
         respondJson(res, { error: String(e) });
@@ -595,7 +637,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
           respondJson(res, { error: 'carpeta invalida' });
           return;
         }
-        respondJson(res, { ok: true, repo: scanRepoPath(pickedPath, dirname(pickedPath)) });
+        respondJson(res, { ok: true, repo: await scanRepoPath(pickedPath, dirname(pickedPath)) });
       } catch (e) {
         res.statusCode = 400;
         respondJson(res, { error: String(e) });
@@ -619,7 +661,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
           respondJson(res, { error: 'path no es carpeta valida' });
           return;
         }
-        respondJson(res, { ok: true, repo: scanRepoPath(resolved, dirname(resolved)) });
+        respondJson(res, { ok: true, repo: await scanRepoPath(resolved, dirname(resolved)) });
       } catch (e) {
         res.statusCode = 500;
         respondJson(res, { error: String(e) });
@@ -669,7 +711,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
           ok: true,
           activeRoot: rootsState.activeRoot,
           root: resolved,
-          totalRepos: scanWorkspace().length,
+          totalRepos: (await scanWorkspace()).length,
         });
       } catch (e) {
         res.statusCode = 500;
@@ -720,7 +762,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
         respondJson(res, {
           ok: true,
           activeRoot: rootsState.activeRoot,
-          totalRepos: scanWorkspace().length,
+          totalRepos: (await scanWorkspace()).length,
         });
       } catch (e) {
         res.statusCode = 500;
@@ -743,7 +785,7 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
           ok: true,
           activeRoot: rootsState.activeRoot,
           root: pickedPath,
-          totalRepos: scanWorkspace().length,
+          totalRepos: (await scanWorkspace()).length,
         });
       } catch (e) {
         res.statusCode = 400;
@@ -862,46 +904,8 @@ export function repocivPlugin(mapRoot: string, expectedToken = ''): Plugin {
       return;
     }
 
-    if (path.startsWith('/api/skill-health/') && req.method === 'GET') {
-      const name = decodeURIComponent(path.slice('/api/skill-health/'.length));
-      const skillPath = join(homedir(), '.hermes', 'skills', name);
-      let health: 'ok' | 'stale' | 'broken' = 'broken';
-      try {
-        if (existsSync(skillPath)) {
-          const days = (Date.now() - statSync(skillPath).mtimeMs) / 86_400_000;
-          health = days < 7 ? 'ok' : days < 30 ? 'stale' : 'broken';
-        }
-      } catch { /* keep broken */ }
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ health }));
-      return;
-    }
-
-    if (path.startsWith('/api/session-tint/') && req.method === 'GET') {
-      const name = decodeURIComponent(path.slice('/api/session-tint/'.length));
-      const sessDir = join(homedir(), '.hermes', 'sessions');
-      let tint: 'bright' | 'normal' | 'fog' = 'fog';
-      try {
-        if (existsSync(sessDir)) {
-          const files = readdirSync(sessDir).filter(f => f.endsWith('.jsonl'));
-          let latestMs = 0;
-          for (const f of files) {
-            try {
-              const content = readFileSync(join(sessDir, f), 'utf8');
-              if (content.includes(name)) {
-                const ms = statSync(join(sessDir, f)).mtimeMs;
-                if (ms > latestMs) latestMs = ms;
-              }
-            } catch { /* skip */ }
-          }
-          if (latestMs > 0) {
-            const days = (Date.now() - latestMs) / 86_400_000;
-            tint = days < 7 ? 'bright' : days < 30 ? 'normal' : 'fog';
-          }
-        }
-      } catch { /* keep fog */ }
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ tint }));
+    if (path === '/api/city-status' && req.method === 'GET') {
+      respondJson(res, cityStatus(new URLSearchParams(rawUrl.split('?')[1]).getAll('name')));
       return;
     }
 

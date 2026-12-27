@@ -22,7 +22,6 @@ import pytest
 
 from server import wonder_launcher
 from server.wonder_launcher import (
-    ALLOWED_IDS,
     WonderLauncherError,
     launch_wonder,
     list_launchable,
@@ -117,9 +116,6 @@ def fake_repos(tmp_path, monkeypatch):
             ),
         },
     )
-    monkeypatch.setattr(
-        wonder_launcher, "ALLOWED_IDS", frozenset(wonder_launcher.WONDER_LAUNCH_SPECS.keys())
-    )
     monkeypatch.setattr(wonder_launcher, "WONDERS_DIR", cfg / "wonders")
     monkeypatch.setattr(wonder_launcher, "LAUNCHED_JSON", cfg / "wonders" / "launched.json")
     monkeypatch.setattr(wonder_launcher, "LOGS_DIR", cfg / "wonders" / "logs")
@@ -154,7 +150,7 @@ def fake_popen(monkeypatch):
 
 def test_no_builtin_launchable_wonders():
     """RepoCiv ships zero launchable wonders — every spec is user-supplied."""
-    assert ALLOWED_IDS == frozenset()
+    assert wonder_launcher.WONDER_LAUNCH_SPECS == {}
     assert list_launchable() == []
 
 
@@ -697,13 +693,13 @@ def test_routes_stop_returns_200_or_400(fake_repos):
     assert b["ok"] is False
 
 
-def test_routes_launchable_lists_ids():
+def test_routes_launchable_lists_ids(fake_repos):
     from server.routes import wonder_ops
 
     s, b = wonder_ops.get_wonder_launchable({})
     assert s == 200
     assert b["ok"] is True
-    assert sorted(b["launchable"]) == sorted(ALLOWED_IDS)
+    assert b["launchable"] == ["alfa", "beta"]
 
 
 # ─── ProcSpec.env (F2.2 — host binding for WSL2 / Tailscale) ────────────────

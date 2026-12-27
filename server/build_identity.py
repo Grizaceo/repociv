@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -132,16 +133,9 @@ def _store_status(store_dir: str | None) -> str:
     """Coarse, privacy-safe store status. Never reports a filesystem path."""
     if not store_dir:
         return _UNKNOWN
-    try:
-        path = Path(store_dir)
-        if not path.is_dir():
-            return "missing"
-        probe = path / ".repociv-write-probe"
-        probe.write_text("", encoding="utf-8")
-        probe.unlink()
-        return "writable"
-    except OSError:
-        return "not-writable"
+    if not os.path.isdir(store_dir):
+        return "missing"
+    return "writable" if os.access(store_dir, os.W_OK | os.X_OK) else "not-writable"
 
 
 def event_store_status() -> str:

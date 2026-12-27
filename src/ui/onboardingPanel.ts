@@ -1,7 +1,6 @@
 import {
   fetchRepoSelectionState,
   fetchScannedRepos,
-  loadSelectedRepoPaths,
   persistRootSelection,
   saveSelectedRepoPaths,
   type ScannedRepo,
@@ -121,11 +120,6 @@ async function pickMapRoot(): Promise<string> {
   const data = (await res.json()) as { path?: string; error?: string };
   if (!res.ok || !data.path) throw new Error(data.error ?? `HTTP ${res.status}`);
   return data.path;
-}
-
-function hasStoredSelection(): boolean {
-  const stored = loadSelectedRepoPaths();
-  return stored !== null && stored.size > 0;
 }
 
 function sortRepos(repos: ScannedRepo[]): ScannedRepo[] {
@@ -792,7 +786,8 @@ async function hydrateRepos(state: OnboardingState, onContinue: () => void): Pro
   render(state, onContinue);
 }
 
-async function runRepoOnboarding(): Promise<void> {
+/** The first-run repo picker. Loaded on demand by onboardingGate.ts. */
+export async function runRepoOnboarding(): Promise<void> {
   const mapRoot = await fetchCurrentMapRoot().catch(() => 'desconocida');
   await new Promise<void>((resolve) => {
     const state: OnboardingState = {
@@ -878,21 +873,4 @@ async function persistHarnessSelection(harness: string): Promise<void> {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(data.error ?? `HTTP ${res.status}`);
   }
-}
-
-export async function openOnboardingPanel(): Promise<void> {
-  try {
-    const state = await fetchRepoSelectionState();
-    const activeRootState = state.roots.find((r) => r.path === state.activeRoot);
-    const hasActiveSelections = activeRootState && activeRootState.selectedRepoPaths.length > 0;
-    if (hasActiveSelections) {
-      saveSelectedRepoPaths(activeRootState.selectedRepoPaths);
-      return;
-    }
-    if (hasStoredSelection()) return;
-  } catch {
-    if (hasStoredSelection()) return;
-  }
-
-  await runRepoOnboarding();
 }

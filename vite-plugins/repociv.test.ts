@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { Connect } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   SKIP_DIRS,
   isTrustedJsonMutation,
+  cityStatus,
   countFiles,
   expandUser,
   repocivPlugin,
@@ -122,8 +123,8 @@ describe('repociv path helpers', () => {
     expect(expandUser('~/projects')).toBe(join(homedir(), 'projects'));
   });
 
-  it('scanRepoPath encodes absolute repo paths as repo ids', () => {
-    const scanned = scanRepoPath(fixture.repoA, fixture.mapRoot);
+  it('scanRepoPath encodes absolute repo paths as repo ids', async () => {
+    const scanned = await scanRepoPath(fixture.repoA, fixture.mapRoot);
     expect(scanned.path).toBe(encodeRepoId(resolve(fixture.repoA)));
     expect(decodeRepoId(scanned.path)).toBe(resolve(fixture.repoA));
     expect(scanned.name).toBe('repo-a');
@@ -136,6 +137,30 @@ describe('repociv path helpers', () => {
     expect(total).toBe(1);
     expect(exts.ts).toBe(1);
     expect(SKIP_DIRS.has('node_modules')).toBe(true);
+  });
+
+  it('cityStatus reads the newest session that names each city, none older than a month', () => {
+    const hermes = join(fixture.root, 'hermes');
+    const aged = (path: string, days: number, content = '') => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content);
+      const when = Date.now() / 1000 - days * 86_400;
+      utimesSync(path, when, when);
+    };
+    aged(join(hermes, 'sessions', 'old.jsonl'), 40, 'forgotten recent');
+    aged(join(hermes, 'sessions', 'mid.jsonl'), 10, 'recent middling');
+    aged(join(hermes, 'sessions', 'new.jsonl'), 1, 'recent');
+    aged(join(hermes, 'skills', 'recent'), 2);
+    aged(join(hermes, 'skills', 'middling'), 20);
+
+    expect(cityStatus(['recent', 'middling', 'forgotten'], hermes)).toEqual({
+      recent: { skillHealth: 'ok', sessionTint: 'bright' },
+      middling: { skillHealth: 'stale', sessionTint: 'normal' },
+      forgotten: { skillHealth: 'broken', sessionTint: 'fog' },
+    });
+    expect(cityStatus(['recent'], join(fixture.root, 'missing'))).toEqual({
+      recent: { skillHealth: 'broken', sessionTint: 'fog' },
+    });
   });
 
   it('resolveRepoPathFromId rejects traversal in plain repo names', () => {

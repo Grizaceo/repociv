@@ -36,13 +36,14 @@ siendo un solo usuario es **deliberada**: el alpha-test sirve precisamente
 para descubrir cuáles de esas capas aportan valor real y cuáles se
 destilan o se borran después.
 
-Versión: **v2.3 — 2026-10-31: herdr entra al scope como runtime de CLIs en vivo
-(ventana de agente, crónicas, `herdr_launch`) y se retira claude-live; sin
-cambios de alcance nuevo. v2.2.2 — 2026-10-25: aclara que el routing de modelo
-se calcula pero no se impone en el runner; sin cambios de alcance. v2.2.1 —
-2026-10-24: corrección factual (el routing sigue activo). v2.2 — 2026-09-21:
-reconciliada con el código (poda auditada). Congelada en scope salvo lo
-autorizado abajo.**
+Versión: **v2.4 — 2026-12-27: se consolidan en `main` herdr y la capa RTS.
+v2.3 — 2026-12-26: entran a `main` la capa RTS y las conexiones a CLIs.
+2026-10-31: herdr entra al scope como runtime de CLIs en vivo (ventana de
+agente, crónicas, `herdr_launch`) y se retira claude-live; sin cambios de
+alcance nuevo. v2.2.2 — 2026-10-25: aclara que el routing de modelo se calcula
+pero no se impone en el runner; sin cambios de alcance. v2.2.1 — 2026-10-24:
+corrección factual (el routing sigue activo). v2.2 — 2026-09-21: reconciliada
+con el código (poda auditada). Congelada en scope salvo lo autorizado abajo.**
 
 ---
 
@@ -115,15 +116,25 @@ Métricas concretas para considerar el alpha "exitoso":
     Una sesión de terminal del usuario en herdr es observable y direccionable
     por su socket (`pane.send_text`/`send_input`), con confirmación por
     `state_change_seq`; nunca se reanuda con un segundo proceso.
-- **Los DOS renderers son trunk oficial.** El Canvas 2D (`flat`) es el modo
-  por defecto y canónico; el WebGL/Three.js (`webgl`) es opt-in por
-  `?renderer=webgl` o hotkey `F2`. Decisión del owner (2026-06): lo oficial no
+- **Los DOS renderers son trunk oficial.** El WebGL/Three.js (`webgl`) es el modo
+  por defecto (decisión del owner, 2026-06-20) y el Canvas 2D (`flat`) queda a
+  una tecla (`2`/`3`) o por `?renderer=flat`; sin GPU arranca en 2D. Decisión del owner (2026-06): lo oficial no
   es "2D o 3D" sino **poder alternar entre ambos sin fricción**. El invariante
   de switching está cubierto por un test no-GPU (`src/three/renderMode.test.ts`,
   máquina de estados de persistencia/migración) y por el e2e informativo
   `e2e/render-mode-parity.spec.ts` (boot real, requiere GPU). Three.js carga
   lazy: nunca entra al bundle eager del modo 2D (chunk `vendor-three`).
-- Documentar lo que se aprende del uso real en `docs/implementation_plan.md`
+- **Capa RTS (integrada a `main` el 2026-12-26 por decisión del owner):** grupos
+  de control, cola de alertas leída del bus de eventos, salto de cámara a la
+  última alerta, pings en el minimapa, selección múltiple, órdenes en lote por
+  el flujo de aprobaciones existente y HUD por agente. Se integró **antes** de
+  tener la medición de dogfooding que se había puesto como condición: el tiempo
+  de atención (`__repocivRts.attention()`) sigue siendo la medida que decide si
+  se queda en la próxima poda. Detalle en `docs/RTS.md`.
+- **Conectar CLIs agénticos desde Configuración** (Claude Code, Codex, Gemini
+  CLI, opencode, Cursor, Copilot CLI): escribe la entrada MCP de RepoCiv en la
+  configuración de cada CLI, con respaldo. Detalle en `docs/MCP.md`.
+- Documentar lo que se aprende del uso real en `docs/archive/implementation_plan.md`
   o en un futuro `docs/DOGFOODING_NOTES.md`.
 
 ## Lo que **sí pero en branch paralela** (no toca trunk)

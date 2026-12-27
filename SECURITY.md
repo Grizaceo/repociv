@@ -28,6 +28,7 @@ RepoCiv is a single-user alpha dashboard designed for local workspaces.
 | Boundary | Protection | Not a protection against |
 |---|---|---|
 | Local processes → bridge (`127.0.0.1:5274/5275`) | None beyond loopback when `REPOCIV_TOKEN` is empty; the token when set. | Any process running as you. Local processes are trusted by design. |
+| Web page of another site → bridge or UI server | Requests whose `Origin` (or, on the bridge, `Host`) is not RepoCiv's own are refused, with or without a token: any site you visit can send a POST to `localhost`. | Browser extensions with access to `localhost`. |
 | Browser → UI server (`127.0.0.1:5273`) | Loopback bind, Vite `allowedHosts` (DNS rebinding), CSP (`script-src 'self'`), `X-Content-Type-Options`. | A malicious local process; an XSS in a baselined HTML sink (see `eslint.config.js`). |
 | UI server → bridge | The `/bridge` and `/repociv-ws` proxies attach `X-RepoCiv-Token` **server-side**; the token is not in the bundle, `dist/` or the browser cache (unless `VITE_BRIDGE_URL` points at a remote bridge). | Whoever can reach the UI server can use the proxy: protect the UI server itself. |
 | Tailnet → UI server (Tailscale Serve) | Serve's identity header. With `REPOCIV_TAILNET_USERS=you@example.com` only listed logins pass; tagged devices and shared-in users get 403 (HTTP and WebSocket). Without it, every tailnet device that passes `allowedHosts` is the operator. | Tailscale ACLs are still the outer wall: restrict who can reach the node. |

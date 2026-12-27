@@ -33,6 +33,7 @@ from server.routes import roundtablet as _routes_rt
 from server.routes import tasks as _routes_tasks
 from server.routes import wonder_ops as _routes_wops
 from server.routes.pending_work import get_pending_work
+from server.routes.agent_connect import get_agent_connect, post_agent_connect
 
 # ── GET: no path params, matched by exact string ───────────────────────────────
 GET_EXACT: dict[str, Callable[..., Any]] = {
@@ -82,6 +83,7 @@ GET_EXACT: dict[str, Callable[..., Any]] = {
     "/api/repos/selected": _routes_onb.get_selected_repos,
     "/api/repos/all-roots": _routes_onb.get_all_roots_repos,
     "/api/pending-work": get_pending_work,
+    "/api/agent-connect": get_agent_connect,
     "/api/telemetry/usage": _routes_core.get_telemetry_usage,
     "/api/roundtablet/bots": _routes_rt.get_roundtablet_bots,
 }
@@ -91,6 +93,7 @@ POST_EXACT: dict[str, Callable[..., Any]] = {
     "/api/agent-events": post_agent_events,
     "/api/telemetry/ui": _routes_core.post_telemetry_ui,
     "/api/kanban/boards": post_kanban_board,
+    "/api/agent-connect": post_agent_connect,
     "/directives/record": _routes_core.post_directives_record,
     "/commands": _routes_core.post_commands,
     "/pending/add": _routes_pending.post_pending_add,

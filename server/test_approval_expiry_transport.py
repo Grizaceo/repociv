@@ -49,7 +49,7 @@ def test_http_late_response_rejected_with_real_audit(transport_env, route):
     path, queue, _ = transport_env
     add_expired()
     server = ThreadingHTTPServer(("127.0.0.1", 0), bridge.BridgeHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     try:
         request = urllib.request.Request(

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from server import session_liveness as sl
+from server import suvadu_places
 from server import suvadu_tracker as st
 
 NOW_MS = 1_789_800_000_000
@@ -212,13 +213,13 @@ def test_city_for_cwd_is_component_wise(repos, monkeypatch):
     # Rule 3 (enclosing git repo) is pinned off: on hosts where the pytest tmp
     # dir itself sits inside a git repo (e.g. TMPDIR under ~/.hermes) it would
     # claim these cwds and mask the prefix rule under test.
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     city, name = st.city_for_cwd(str(repos / "repociv-old"), [str(repos / "repociv")])
     assert (city, name) == (st.CAPITAL_ID, "")
 
 
 def test_city_for_cwd_falls_back_to_capital(repos, monkeypatch):
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     assert st.city_for_cwd("/somewhere/else", [str(repos / "repociv")]) == (st.CAPITAL_ID, "")
     assert st.city_for_cwd("", [str(repos / "repociv")]) == (st.CAPITAL_ID, "")
     assert st.city_for_cwd(str(repos / "repociv"), []) == (st.CAPITAL_ID, "")
@@ -272,7 +273,7 @@ def test_work_place_counts_only_folders_inside_a_repo(repos, tmp_path, monkeypat
     assert st.work_place(str(dotted), []) == (st.encode_repo_id(str(dotted)), ".tooling")
     # Unlike a cwd, a folder in no repo counts for nothing — not for the capital.
     # (Rule 3 pinned off: the pytest tmp dir may itself sit inside a git repo.)
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     assert st.work_place(str(repos / "repociv-old"), cands) is None
 
 
@@ -494,7 +495,7 @@ def test_a_session_launched_from_home_goes_where_its_transcript_works(repos, tmp
 def test_one_mention_is_enough_when_the_cwd_is_in_no_repo(repos, tmp_path, monkeypatch):
     # A short `codex exec` from ~ does its whole job in one call: one mention of
     # cdaily beats "no repo at all". From a real repo, one glance does not move it.
-    monkeypatch.setattr(st, "_enclosing_git_repo", lambda path: None)
+    monkeypatch.setattr(suvadu_places, "_enclosing_git_repo", lambda path: None)
     home = tmp_path / "home"
     mono, repociv = str(repos / "mono"), str(repos / "repociv")
     _claude_transcript(home, "cccccccc-1111-2222", str(home), [f"{mono}/docs/a.md"])
@@ -724,10 +725,10 @@ def test_resume_of_a_live_session_offers_no_command(repos):
 
 
 def test_resume_route_is_registered(repos):
-    from server import bridge
+    from server import bridge_get_routes
     from server.routes.external_agents import get_external_agent_resume
 
-    assert bridge.get_external_agent_resume is get_external_agent_resume
+    assert bridge_get_routes.get_external_agent_resume is get_external_agent_resume
     status, body = get_external_agent_resume({"session_id": "claude-nothing"})
     # No tracker running in this process: fail soft, never 500.
     assert status in (404, 503) and "error" in body
@@ -752,7 +753,6 @@ def test_reply_runs_one_turn_over_a_listed_session(repos, monkeypatch):
     status, body = t.reply("claude-rep00000", "seguí con el refactor")
     assert status == 202 and body["state"] == "running"
     assert spawned[0][-2:] == ["rep00000", "seguí con el refactor"]
-    assert t.reply_status("claude-rep00000")["state"] == "running"
 
 
 def test_reply_refuses_a_live_session(repos, monkeypatch):
@@ -772,10 +772,10 @@ def test_reply_refuses_a_live_session(repos, monkeypatch):
 
 
 def test_reply_route_asks_policy_first(monkeypatch):
-    from server import bridge
+    from server import bridge_post_routes
     from server.routes.external_agents import post_external_agent_reply
 
-    assert bridge.post_external_agent_reply is post_external_agent_reply
+    assert bridge_post_routes.post_external_agent_reply is post_external_agent_reply
     # Default policy for external_reply mirrors the chat flow: the send is the
     # approval, so it reaches the tracker (absent here → 503, never 500).
     status, body = post_external_agent_reply({"text": "hola"}, {"session_id": "claude-x"})

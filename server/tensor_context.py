@@ -14,12 +14,9 @@ The MemGPT/Letta mapping:
   Archival Storage       ← older DCs in DuckDB (Fase 4+)
 
 MVP operations (Fase 1):
-  suma()               — deduplication union by id hash
   budget_prune()       — respect must_include, cut at token limit
   build_mission_prompt() — assemble the final prompt string
 
-Fase 3+ operations (once a real DC corpus exists):
-  resta(), interseccion(), composicion(), analizar_conflictos()
 """
 from __future__ import annotations
 
@@ -91,7 +88,6 @@ class TensorContext:
     the industry-standard approximation for English/code text).
 
     MVP methods (Fase 1):
-      suma()                 — deduplication union
       budget_prune()         — fit within token budget
       build_mission_prompt() — assemble the final prompt string
     """
@@ -99,44 +95,7 @@ class TensorContext:
     CHARS_PER_TOKEN: int = 4
     """Chars-per-token approximation for budget calculations."""
 
-    def __init__(self, world_model: Any | None = None) -> None:
-        """Create a TensorContext, optionally wired to an active World Model."""
-        self.world_model = world_model
-
     # ── Fase 1 operations ────────────────────────────────────────────────────
-
-    def suma(
-        self,
-        a: list[ContextDirective],
-        b: list[ContextDirective],
-    ) -> list[ContextDirective]:
-        """Union of two DC lists, deduplicating by ``id``.
-
-        The first occurrence wins: ``a`` takes precedence over ``b`` for
-        duplicate ids. The relative order of ``a`` is preserved; unique
-        elements from ``b`` are appended at the end.
-
-        Args:
-            a: Primary list (its copies win on duplicate ids).
-            b: Secondary list (unique items appended).
-
-        Returns:
-            Merged, deduplicated list (order: a's order + b's unique items).
-
-        Example::
-
-            x = ContextDirective("hello")
-            y = ContextDirective("world")
-            z = ContextDirective("hello")   # same text → same id as x
-            tc.suma([x, y], [z, y]) == [x, y]   # z and second y dropped
-        """
-        seen: set[str] = set()
-        result: list[ContextDirective] = []
-        for dc in (*a, *b):
-            if dc.id not in seen:
-                seen.add(dc.id)
-                result.append(dc)
-        return result
 
     def budget_prune(
         self,
@@ -159,17 +118,6 @@ class TensorContext:
             Pruned list: all must_include DCs, then as many should_include
             as fit, in original relative order.
         """
-        if self.world_model is not None and getattr(self.world_model, "is_active", False):
-            return self.world_model.prune_context(directives, max_tokens)
-
-        return self._greedy_budget_prune(directives, max_tokens)
-
-    def _greedy_budget_prune(
-        self,
-        directives: list[ContextDirective],
-        max_tokens: int,
-    ) -> list[ContextDirective]:
-        """Fase 1 deterministic budget pruning used when World Model is inactive."""
         budget_chars = max_tokens * self.CHARS_PER_TOKEN
 
         must: list[ContextDirective] = []

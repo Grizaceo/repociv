@@ -85,33 +85,6 @@ def test_add_and_remove_active_mission():
         assert history[0]["missionId"] == "m1"
 
 
-def test_resource_usage():
-    with tempfile.TemporaryDirectory() as tmp:
-        store = Path(tmp) / "store"
-        ws.init(store)
-        ws.update_resource_usage("ws-r", messages=3, input_chars=100, output_chars=200)
-        ws.update_resource_usage("ws-r", messages=2, input_chars=50, output_chars=75)
-        state = ws.load("ws-r")
-        assert state is not None
-        ru = state["resourceUsage"]
-        assert ru["totalMessages"] == 5
-        assert ru["totalInputChars"] == 150
-        assert ru["totalOutputChars"] == 275
-
-
-def test_list_workspaces():
-    with tempfile.TemporaryDirectory() as tmp:
-        store = Path(tmp) / "store"
-        ws.init(store)
-        ws.get_or_create("a/b")
-        ws.get_or_create("c/d")
-        ws.get_or_create("e/f")
-        names = ws.list_workspaces()
-        assert "a/b" in names
-        assert "c/d" in names
-        assert "e/f" in names
-
-
 def test_load_missing_returns_none():
     with tempfile.TemporaryDirectory() as tmp:
         store = Path(tmp) / "store"

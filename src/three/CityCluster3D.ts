@@ -23,6 +23,7 @@ import { type City, type Tile, tileKey } from '../types.ts';
 import { terrainElevation } from '../isoHex.ts';
 import { axialToWorld3D } from './axialToWorld3D.ts';
 import { HEX_SIZE } from '../constants.ts';
+import { cityLevel } from './cityLevel.ts';
 import { areCityPropsReady } from './CityProps3D.ts';
 import { areCityWallsReady } from './CityWalls3D.ts';
 import { PROP_SURFACE_CLEARANCE, terrainSurfaceY } from './terrainSurfaceY.ts';
@@ -62,26 +63,8 @@ interface CityGrowthEntry {
 const cityGrowth = new Map<string, CityGrowthEntry>();
 const SPIRE_RISE_DURATION = 0.8; // 800ms
 
-// ─── City level computation ────────────────────────────────────────────────
-// 4 levels (0-3) driven by completed building count.
-//   0: no buildings complete (hamlet)
-//   1: 1-2 buildings complete (village)
-//   2: 3-5 buildings complete (town)
-//   3: 6+ buildings complete (city)
-export function cityLevel(city: City): number {
-  const completed = (city.buildings ?? []).filter((b) => b.state === 'complete').length;
-  if (completed >= 6) return 3;
-  if (completed >= 3) return 2;
-  if (completed >= 1) return 1;
-  return 0;
-}
-
-// Visual scaling per level: spire height multiplier, wall completeness (0-1),
-// and plaza radius multiplier.
-// Level 0 still has full walls (a hamlet with a palisade) — walls only get
-// taller/more complete at higher levels, never disappear.
+// Visual scaling per level: spire height and plaza radius. Every level has full walls.
 const LEVEL_SPIRE_SCALE = [0.3, 0.55, 0.8, 1.0];
-const LEVEL_WALL_COMPLETENESS = [1.0, 1.0, 1.0, 1.0];
 const LEVEL_PLAZA_SCALE = [0.5, 0.68, 0.85, 1.0];
 
 export function getCityGroup(): Group {
@@ -401,8 +384,6 @@ export function rebuildCityClusters(
       const surfaceY = tile ? terrainSurfaceY(tile) : base.y;
       const h = hashCoord(city.coord.q, city.coord.r);
       const count = propsReady ? 0 : buildingCountForCity(city.population);
-      const lvl = cityLevel(city);
-      const wallComplete = LEVEL_WALL_COMPLETENESS[lvl]!;
 
       // Building footprints — concentric rings inside the wall (inner radius
       // 0.34·HEX). Centre tower + inner ring + outer ring = 11 dwellings, all
@@ -458,8 +439,6 @@ export function rebuildCityClusters(
       if (!areCityWallsReady()) {
         const wallY = surfaceY + PROP_SURFACE_CLEARANCE;
         const m = new Matrix4().makeTranslation(base.x, wallY, base.z);
-        // Scale Y by wall completeness: 0 = fully underground, 1 = full height.
-        m.scale(new Vector3(1, wallComplete, 1));
         wallMesh.setMatrixAt(wallIdx++, m);
       }
 
@@ -469,7 +448,6 @@ export function rebuildCityClusters(
       const towerAngles = areCityWallsReady()
         ? []
         : [0, Math.PI / 3, (2 * Math.PI) / 3, Math.PI, (4 * Math.PI) / 3, (5 * Math.PI) / 3];
-      const towerYScale = Math.max(0, wallComplete);
       for (const ca of towerAngles) {
         const tx = base.x + Math.cos(ca) * HEX_SIZE * 0.42;
         const tz = base.z + Math.sin(ca) * HEX_SIZE * 0.42;
@@ -478,20 +456,14 @@ export function rebuildCityClusters(
           surfaceY + PROP_SURFACE_CLEARANCE + HEX_SIZE * 0.14,
           tz,
         );
-        towerM.scale(new Vector3(1, towerYScale, 1));
         towerMesh.setMatrixAt(towerIdx++, towerM);
 
         // Tower roof cone sits on top of the tower (half-height offset).
         const roofM = new Matrix4().makeTranslation(
           tx,
-          surfaceY +
-            PROP_SURFACE_CLEARANCE +
-            HEX_SIZE * 0.14 +
-            HEX_SIZE * 0.14 * towerYScale +
-            HEX_SIZE * 0.05,
+          surfaceY + PROP_SURFACE_CLEARANCE + HEX_SIZE * 0.14 + HEX_SIZE * 0.14 + HEX_SIZE * 0.05,
           tz,
         );
-        roofM.scale(new Vector3(1, towerYScale, 1));
         towerRoofMesh.setMatrixAt(towerRoofIdx++, roofM);
       }
     }

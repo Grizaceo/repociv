@@ -1,13 +1,10 @@
-import sys
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-import graph_relations as gr  # noqa: E402
-from server.routes import graph_relations as routes  # noqa: E402
+from server import graph_relations as gr
+from server import graph_relations_base as base
+from server import graph_scoring as scoring
+from server.routes import graph_relations as routes
 
 
 def _sample_signals(tmp_path: Path) -> dict[str, dict]:
@@ -44,8 +41,8 @@ def _sample_signals(tmp_path: Path) -> dict[str, dict]:
 def test_load_flags_default_to_opt_in_off(tmp_path: Path, monkeypatch):
     flags_file = tmp_path / 'flags.json'
     flags_file.write_text('{"graphSuggestions": true, "aiRelationDiscovery": true}', encoding='utf-8')
-    monkeypatch.setattr(gr, '_FLAGS_FILE', flags_file)
-    monkeypatch.setattr(gr, '_RUNTIME_FLAGS', dict(gr._DEFAULT_FLAGS))
+    monkeypatch.setattr(base, '_FLAGS_FILE', flags_file)
+    monkeypatch.setattr(base, '_RUNTIME_FLAGS', dict(gr._DEFAULT_FLAGS))
     monkeypatch.delenv('REPOCIV_GRAPH_SUGGESTIONS', raising=False)
     monkeypatch.delenv('REPOCIV_AI_RELATION_DISCOVERY', raising=False)
 
@@ -60,9 +57,9 @@ def test_load_flags_default_to_opt_in_off(tmp_path: Path, monkeypatch):
 
 def test_get_candidates_returns_empty_when_graph_suggestions_disabled(tmp_path: Path, monkeypatch):
     signals = _sample_signals(tmp_path)
-    monkeypatch.setattr(gr, '_load_all_signals', lambda: signals)
+    monkeypatch.setattr(scoring, '_load_all_signals', lambda: signals)
     monkeypatch.setattr(
-        gr,
+        base,
         '_load_flags',
         lambda: {'graphSuggestions': False, 'aiRelationDiscovery': False},
     )
@@ -75,18 +72,12 @@ def test_get_candidates_returns_empty_when_graph_suggestions_disabled(tmp_path: 
 
 def test_score_pair_skips_advanced_scoring_when_ai_relation_discovery_disabled(tmp_path: Path, monkeypatch):
     signals = _sample_signals(tmp_path)
-    # Patch all mutable state in graph_scoring directly (score_pair accesses them via module-level imports)
-    try:
-        import server.graph_scoring as _gs
-    except ImportError:
-        import graph_scoring as _gs
-    monkeypatch.setattr(_gs, '_load_all_signals', lambda: signals)
-    monkeypatch.setattr(_gs, '_personalized_pagerank', lambda *a, **kw: 0.0)
-    monkeypatch.setattr(_gs, '_random_walk_similarity', lambda *a, **kw: 0.0)
-    monkeypatch.setattr(_gs, '_check_coactivity', lambda *a, **kw: {})
-    # _load_flags is accessed via _gr_base reference (patched at module level)
+    monkeypatch.setattr(scoring, '_load_all_signals', lambda: signals)
+    monkeypatch.setattr(scoring, '_personalized_pagerank', lambda *a, **kw: 0.0)
+    monkeypatch.setattr(scoring, '_random_walk_similarity', lambda *a, **kw: 0.0)
+    monkeypatch.setattr(scoring, '_check_coactivity', lambda *a, **kw: {})
     monkeypatch.setattr(
-        _gs._gr_base,
+        base,
         '_load_flags',
         lambda: {'graphSuggestions': True, 'aiRelationDiscovery': False},
     )

@@ -2,24 +2,25 @@
 
 Local-only counters used for dogfooding decisions. This intentionally stores a
 small aggregate JSON document instead of a request log so it cannot grow without
-bound.
+bound. The document is written at most once a minute and on exit: the UI polls
+all the time, and a write per request meant a disk write per request.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-try:
-    from .atomic_io import atomic_write_json
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from atomic_io import atomic_write_json  # type: ignore[no-redef]
+from .atomic_io import atomic_write_json
 
 _lock = threading.Lock()
 _stats_path: Path | None = None
 _stats: dict[str, dict[str, Any]] = {}
+_PERSIST_EVERY_S = 60.0
+_last_persist = 0.0
 
 
 def init(config_dir: Path) -> None:
@@ -34,12 +35,20 @@ def init(config_dir: Path) -> None:
 
 
 def _persist() -> None:
+    global _last_persist
     if _stats_path is None:
         return
+    _last_persist = time.monotonic()
     try:
         atomic_write_json(_stats_path, _stats, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+@atexit.register
+def flush() -> None:
+    with _lock:
+        _persist()
 
 
 def normalize_path(path: str) -> str:
@@ -96,7 +105,8 @@ def record(method: str, path: str, status: int) -> None:
         status_key = str(int(status))
         status_counts[status_key] = int(status_counts.get(status_key, 0)) + 1
         entry["lastAt"] = now
-        _persist()
+        if time.monotonic() - _last_persist >= _PERSIST_EVERY_S:
+            _persist()
 
 
 def get_stats(limit: int = 50) -> list[dict[str, Any]]:

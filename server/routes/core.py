@@ -47,7 +47,7 @@ def post_telemetry_ui(body: Any, _ctx: "RouteContext") -> tuple[int, Any]:
     count = body.get("count", 1)
     if not _ut.record_ui_event(kind, name, count if isinstance(count, int) else 1):
         return 400, {"error": "invalid_telemetry_event"}
-    return 200, _ut.get_usage_summary()
+    return 200, {"ok": True}
 
 def post_subagent_cancel(body: dict[str, Any], _ctx: dict[str, Any]) -> tuple[int, Any]:
     """POST /subagents/cancel — Recall a running subagent by id."""
@@ -137,12 +137,14 @@ def get_metrics(ctx: "RouteContext") -> tuple[int, Any]:
     return 200, payload
 
 def get_directives_stats(ctx: "RouteContext") -> tuple[int, Any]:
-    from server.bridge import _ds, _dl
+    from server import directive_learner as _dl
+    from server.bridge import _ds
     records = _ds.read_records()
     return 200, _dl.stats_snapshot(records)
 
 def get_directives_suggest(ctx: "RouteContext") -> tuple[int, Any]:
-    from server.bridge import _ds, _dl
+    from server import directive_learner as _dl
+    from server.bridge import _ds
     params = ctx.get("params", {})
     gesture = params.get("gesture", "")
     agent_id = params.get("agent", "MAIN")

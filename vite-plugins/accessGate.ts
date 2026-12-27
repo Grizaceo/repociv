@@ -10,6 +10,8 @@
 //    tailnet). When REPOCIV_TAILNET_USERS lists logins, only those users pass;
 //    tagged devices and shared-in users without a listed login get 403.
 //    Empty list = legacy behavior (allowedHosts is the only filter).
+//  * Writes from a page of another site are refused (CSRF): any site the
+//    operator visits can POST to localhost.
 //  * Every response carries a Content-Security-Policy: an injected script
 //    could otherwise call the token-bearing proxy freely.
 
@@ -54,6 +56,19 @@ export function decideAccess(headers: IncomingHttpHeaders, allowed: string[]): A
   };
 }
 
+/**
+ * A page from another site is behind this state-changing request. The browser
+ * sends it even though CORS hides the answer, and the /bridge proxy would then
+ * attach the token to it. Same-origin requests carry an Origin equal to Host,
+ * on loopback and through Tailscale Serve alike.
+ */
+export function isCrossSiteWrite(method: string | undefined, headers: IncomingHttpHeaders) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method ?? 'GET')) return false;
+  const origin = header(headers, 'origin');
+  if (!origin) return false; // curl, scripts: not a browser page
+  return !URL.canParse(origin) || new URL(origin).host !== header(headers, 'host');
+}
+
 export function contentSecurityPolicy(extraConnect: string[] = []): string {
   return [
     "default-src 'self'",
@@ -64,9 +79,14 @@ export function contentSecurityPolicy(extraConnect: string[] = []): string {
     "font-src 'self' data:",
     // Direct local WS fallback (ws://localhost:5275) keeps working on this host;
     // blob: is required by Three.js GLTFLoader when decoding embedded GLB textures.
-    ['connect-src', "'self'", 'blob:', 'ws://localhost:*', 'ws://127.0.0.1:*', ...extraConnect].join(
-      ' ',
-    ),
+    [
+      'connect-src',
+      "'self'",
+      'blob:',
+      'ws://localhost:*',
+      'ws://127.0.0.1:*',
+      ...extraConnect,
+    ].join(' '),
     // Wonders are user-configured iframes (any http/https origin).
     "frame-src 'self' http: https:",
     "worker-src 'self' blob:",
@@ -77,9 +97,12 @@ export function contentSecurityPolicy(extraConnect: string[] = []): string {
   ].join('; ');
 }
 
-/** Proxy `configure` hook: refuse WebSocket upgrades the gate would refuse. */
+/** Bridge proxy `configure` hook: refuse WebSocket upgrades the gate would refuse. */
 export function guardProxyUpgrades(allowed: string[]): ProxyOptions['configure'] {
   return (proxy) => {
+    // The gate already checked Origin against Host; the bridge only knows the
+    // localhost origins and would refuse the tailnet one.
+    proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'));
     proxy.on('proxyReqWs', (proxyReq, req, socket) => {
       if (decideAccess(req.headers, allowed).ok) return;
       proxyReq.destroy();
@@ -95,7 +118,9 @@ export function accessGatePlugin(allowed: string[], extraConnect: string[] = [])
     res: ServerResponse,
     next: Connect.NextFunction,
   ) => {
-    const decision = decideAccess(req.headers, allowed);
+    const decision = isCrossSiteWrite(req.method, req.headers)
+      ? { ok: false, reason: 'cross-site request' }
+      : decideAccess(req.headers, allowed);
     if (!decision.ok) {
       res.statusCode = 403;
       res.setHeader('Content-Type', 'application/json');

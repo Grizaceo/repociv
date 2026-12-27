@@ -12,35 +12,27 @@ current trunk.
 
 ### Prerequisites
 
-- Node.js 20+ (see `.nvmrc`)
+- Node.js 22.13+ (CI runs 24, see `.nvmrc`)
 - Python 3.11+ (see `.python-version`)
 - A running Hermes Agent instance (optional, for live agent features)
 
 ### Setup
 
 ```bash
-git clone <repo-url> repociv
+git clone https://github.com/Grizaceo/repociv.git
 cd repociv
-
-# Frontend
-npm install
-
-# Backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+npm run demo      # installs everything on the first run and opens sample repos
 ```
 
 ### Development
 
+`REPOCIV_MODE=development npm start` runs the bridge and the UI together, with hot
+reload for the UI (plain `npm start` serves the built one). The bridge does not
+reload by itself. To restart only that half, run them apart:
+
 ```bash
-# Terminal 1 — Backend (auto-reload disabled for determinism)
-python -m server.bridge
-
-# Terminal 2 — Frontend (Vite dev server)
-npm run dev
-
-# Open http://localhost:5273
+source .venv/bin/activate && python -m server.bridge   # terminal 1
+npm run dev                                            # terminal 2, http://localhost:5273
 ```
 
 ### Environment
@@ -53,13 +45,19 @@ cp .env.example .env
 
 For local dev, leave `REPOCIV_TOKEN` empty (auth is bypassed).
 
+### Art assets
+
+Textures, atlases and models are already in `public/assets/`, so nothing has to be
+generated to run the app. Only if you change their sources in `assets-src/` or
+`scripts/`, run `npm run assets` (needs `pip install numpy pillow`).
+
 ## Running Tests
 
 The full gate is one command. In order it runs: TypeScript typecheck, ESLint
 (zero warnings), Prettier check, Vitest with the coverage floor, the Vite
-production build, Ruff over `server/` and `scripts/`, Pytest (≥50% coverage),
-and the asset/bundle budgets (terrain atlas ≤6 MiB, props ≤1.5 MiB, eager JS
-≤185 KiB gzip). Knip and mypy run afterwards as non-blocking reports.
+production build, Ruff over `server/` and `scripts/`, mypy over
+`server/`, Pytest (≥68% coverage), and the asset/bundle budgets (terrain atlas ≤6 MiB, props ≤1.5 MiB, eager JS
+≤185 KiB gzip). Knip runs afterwards as a non-blocking report.
 
 ```bash
 bash scripts/check.sh
@@ -77,8 +75,8 @@ npm run test:coverage
 # Backend (pytest)
 pytest server/ -v
 
-# Backend with coverage (the gate enforces ≥50%)
-pytest server/ --cov=server --cov-fail-under=50 --cov-report=term-missing
+# Backend with coverage (the gate enforces ≥68%)
+pytest server/ --cov=server --cov-fail-under=68 --cov-report=term-missing
 ```
 
 ### Playwright e2e
@@ -147,8 +145,8 @@ Bypass with `git push --no-verify` if needed.
 - Large features that belong on a parallel branch (e.g. the mobile client
   `feat/multi-device-mobile`) — those merge only when stable and demonstrably
   valuable.
-- Picking a side between renderers: both the Canvas 2D (`flat`, the default)
-  and the WebGL/Three.js (`webgl`, opt-in) modes are official trunk; the rule
+- Picking a side between renderers: both the WebGL/Three.js (`webgl`, the default)
+  and the Canvas 2D (`flat`) modes are official trunk; the rule
   is frictionless switching, not "2D only".
 
 ## Code of Conduct

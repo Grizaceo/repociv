@@ -397,13 +397,6 @@ export async function openNewProfileWizard(): Promise<void> {
   }
 }
 
-// ─── Public accessor ──────────────────────────────────────────────────────────
-
-/** Return the currently-selected profile name (or null). */
-export function getSelectedProfileName(): string | null {
-  return _selectedName;
-}
-
 /** Return the currently-selected profile (or null). */
 export function getSelectedProfile(): RepoCivProfile | null {
   return _selectedName ? (_profiles[_selectedName] ?? null) : null;

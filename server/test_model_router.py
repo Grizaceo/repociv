@@ -1,7 +1,7 @@
 """Tests for server/model_router.py — Fase 2 (FrugalGPT Cascade)."""
 from __future__ import annotations
 
-from server.model_router import route_model, get_agent_cards_path
+from server.model_router import route_model
 from server.step_executor import _infer_task_type
 
 
@@ -209,37 +209,14 @@ def test_infer_task_type_unknown_defaults_to_edit():
 # only shipped agent that maps to "read".
 
 
-# ─── Agent Cards ─────────────────────────────────────────────────────────────
-
-def test_agent_cards_path_exists():
-    """Agent cards directory should be accessible."""
-    import os
-    cards_path = get_agent_cards_path()
-    assert os.path.isdir(cards_path), f"Agent cards path should exist: {cards_path}"
-
-
-def test_agent_cards_present():
-    """Built-in agent cards (WORKER, SCOUT) should exist and be valid JSON."""
-    import json
-    from pathlib import Path
-
-    cards_dir = Path(get_agent_cards_path())
-    for agent in ["WORKER", "SCOUT"]:
-        card_path = cards_dir / f"{agent}.json"
-        assert card_path.exists(), f"Built-in agent card not found: {agent}.json"
-        data = json.loads(card_path.read_text())
-        assert data["name"] == agent
-        assert "capabilities" in data
-        assert "believability" in data
-
+# ─── Harness Cards ─────────────────────────────────────────────────────────────
 
 def test_harness_cards_present():
     """All harness cards should exist and be valid JSON."""
     import json
     from pathlib import Path
-    from server.model_router import get_harness_cards_path
 
-    harness_dir = Path(get_harness_cards_path())
+    harness_dir = Path(__file__).parent / "harness_cards"
     for harness in ["hermes", "openclaw", "codex", "claude", "cursor"]:
         card_path = harness_dir / f"{harness}.json"
         assert card_path.exists(), f"Harness card not found: {harness}.json"
@@ -247,22 +224,6 @@ def test_harness_cards_present():
         assert data["id"] == harness
         assert data["type"] == "harness"
         assert "description" in data
-
-
-def test_agent_card_metadata_complete():
-    """Built-in agent cards should have required metadata."""
-    import json
-    from pathlib import Path
-
-    cards_dir = Path(get_agent_cards_path())
-    card_path = cards_dir / "WORKER.json"
-    data = json.loads(card_path.read_text())
-
-    assert data["name"] == "WORKER"
-    assert data["capabilities"]
-    assert data["believability"] > 0.0
-    assert data["concurrency_limit"] > 0
-    assert data["stateful"] is False  # WORKER is stateless by design
 
 
 # ─── enforced vs recommended propagation in meta ─────────────────────────────

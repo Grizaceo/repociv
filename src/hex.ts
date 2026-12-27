@@ -69,7 +69,7 @@ export function axialNeighbours(a: Axial): Axial[] {
   return AXIAL_DIRECTIONS.map((d) => axialAdd(a, d));
 }
 
-// ─── Range / Ring ───────────────────────────────────────────────────────────
+// ─── Ring: the hexes exactly `radius` steps away ─────────────────────────────
 export function axialRing(center: Axial, radius: number): Axial[] {
   if (radius === 0) return [center];
   const results: Axial[] = [];
@@ -80,20 +80,6 @@ export function axialRing(center: Axial, radius: number): Axial[] {
       results.push(hex);
       hex = axialNeighbour(hex, i);
     }
-  }
-  return results;
-}
-
-// ─── Line drawing (linear interpolation in cube space) ───────────────────────
-export function axialLine(a: Axial, b: Axial): Axial[] {
-  const N = axialDistance(a, b);
-  if (N === 0) return [a];
-  const results: Axial[] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const q = Math.round(a.q + (b.q - a.q) * t);
-    const r = Math.round(a.r + (b.r - a.r) * t);
-    results.push({ q, r });
   }
   return results;
 }
@@ -207,6 +193,17 @@ export function spiralCoords(center: Axial, count: number): Axial[] {
         results.push(hex);
         hex = axialNeighbour(hex, i);
       }
+    }
+  }
+  return results;
+}
+
+// ─── Range: every hex within `radius` of `center` ──────────────────────────────────────────
+export function axialRange(center: Axial, radius: number): Axial[] {
+  const results: Axial[] = [];
+  for (let q = -radius; q <= radius; q++) {
+    for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++) {
+      results.push(axialAdd(center, { q, r }));
     }
   }
   return results;

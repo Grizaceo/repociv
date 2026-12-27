@@ -1,6 +1,7 @@
 // ─── RepoCiv — Notification Banners (Civ V style) ────────────────────────────
 // Banners que aparecen arriba-centro con slide-down animado.
 // Queue para mostrar de a uno, con auto-dismiss y click action.
+import { escapeHtml } from './escapeHtml.ts';
 
 export interface NotificationOpts {
   type: 'success' | 'warn' | 'error' | 'info';
@@ -65,17 +66,17 @@ function renderBanner(item: QueueItem): HTMLElement {
   const icon = ICON[item.type];
   const color = COLOR[item.type];
   const unit = item.unit
-    ? `<span style="color:var(--ui-gold,#c8a84b);margin-right:4px">${esc(item.unit)}</span>`
+    ? `<span style="color:var(--ui-gold,#c8a84b);margin-right:4px">${escapeHtml(item.unit)}</span>`
     : '';
   const action = item.actionLabel
-    ? `<button class="notif-action" aria-label="${esc(item.actionLabel ?? '')}">${esc(item.actionLabel)}</button>`
+    ? `<button class="notif-action" aria-label="${escapeHtml(item.actionLabel ?? '')}">${escapeHtml(item.actionLabel)}</button>`
     : '';
 
   el.innerHTML = `
     <div class="notif-icon" style="color:${color}">${icon}</div>
     <div class="notif-content">
-      <div class="notif-title">${esc(item.title)}</div>
-      <div class="notif-body">${unit}${esc(item.body)}</div>
+      <div class="notif-title">${escapeHtml(item.title)}</div>
+      <div class="notif-body">${unit}${escapeHtml(item.body)}</div>
     </div>
     ${action}
     <button class="notif-close" aria-label="Cerrar">✕</button>
@@ -195,13 +196,6 @@ function processQueue() {
 
   // Auto-dismiss
   _dismissTimer = window.setTimeout(dismissCurrent, item.ttl ?? 5000);
-}
-
-function esc(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
 }
 
 /**

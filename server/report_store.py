@@ -17,14 +17,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-try:
-    from .atomic_io import atomic_write_json
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from atomic_io import atomic_write_json  # type: ignore[no-redef]
-try:
-    from .state_paths import repociv_home
-except ImportError:  # imported as a top-level module (server/ on sys.path)
-    from state_paths import repociv_home  # type: ignore[no-redef]
+from .atomic_io import atomic_write_json
+from .state_paths import repociv_home
 
 
 _REPORTS_DIR = repociv_home() / "reports"
@@ -90,12 +84,3 @@ def list_reports(city_id: str | None = None, article_id: str | None = None) -> l
     # Sort by createdAt descending
     reports.sort(key=lambda r: r.get("createdAt", ""), reverse=True)
     return reports
-
-
-def delete_report(report_id: str) -> bool:
-    """Delete a report by ID. Returns True if deleted."""
-    file_path = _REPORTS_DIR / f"{report_id}.json"
-    if not file_path.exists():
-        return False
-    file_path.unlink()
-    return True

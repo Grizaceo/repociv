@@ -4,11 +4,73 @@
 // pseudo-3D path is gone, leaving flat (this) and the Three.js WebGL
 // path as the only two world renderers.
 import { logger } from './logger.ts';
+import { prefersReducedMotion as reducedMotion } from './reducedMotion.ts';
 import { type Axial, axialToPixel, AXIAL_DIRECTIONS } from './hex.ts';
 import { type Terrain, type Tile, type City, type Building, type District } from './types.ts';
 import { TERRAIN_COLOR } from './map.ts';
 import { HEX_SIZE } from './constants.ts';
 import { hexToRgba, nationColorHexFor } from './nations.ts';
+
+interface AtlasManifest {
+  terrainAtlas: string;
+  hexTilesAtlas?: string;
+  hexTileSize?: number;
+  hexTileRects?: Record<string, number[]>;
+  decorAtlas: string;
+  cellSize: number;
+  terrainRects: Record<string, number[]>;
+  decorRects: Record<string, number[]>;
+}
+
+interface AtlasDownload {
+  manifest: AtlasManifest;
+  terrain: Promise<HTMLImageElement>;
+  hexTiles: Promise<HTMLImageElement> | null;
+  decor: Promise<HTMLImageElement>;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  const p = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.src = url;
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load ${url}`));
+  });
+  // Awaited later (or never, if an earlier image failed): not an unhandled rejection.
+  p.catch(() => undefined);
+  return p;
+}
+
+let atlasDownload: Promise<AtlasDownload> | null = null;
+
+/**
+ * Fetch the atlas manifest and start all three atlas images in parallel
+ * (they used to load one after another). Shared: boot calls it early so the
+ * downloads overlap the rest of start-up, and loadAssets() reuses the result.
+ */
+export function downloadAtlas(): Promise<AtlasDownload> {
+  if (!atlasDownload) {
+    atlasDownload = (async () => {
+      const res = await fetch('/assets/asset-atlas.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const manifest = (await res.json()) as AtlasManifest;
+      return {
+        manifest,
+        terrain: loadImage(manifest.terrainAtlas),
+        hexTiles:
+          manifest.hexTilesAtlas && manifest.hexTileRects
+            ? loadImage(manifest.hexTilesAtlas)
+            : null,
+        decor: loadImage(manifest.decorAtlas),
+      };
+    })();
+    // A failed manifest can be retried by the next caller.
+    atlasDownload.catch(() => {
+      atlasDownload = null;
+    });
+  }
+  return atlasDownload;
+}
 
 export class HexRenderer {
   private patterns: Record<string, CanvasPattern | null> = {};
@@ -18,40 +80,37 @@ export class HexRenderer {
 
   constructor(private ctx: CanvasRenderingContext2D) {}
 
+  /** True once the atlas sprites are in; the terrain looks different before. */
+  get assetsReady(): boolean {
+    return this.assetsLoaded;
+  }
+
+  /** Runs `fn` with every draw going to `target` (the terrain cache layer). */
+  withContext(target: CanvasRenderingContext2D, fn: () => void): void {
+    const previous = this.ctx;
+    this.ctx = target;
+    try {
+      fn();
+    } finally {
+      this.ctx = previous;
+    }
+  }
+
   private spriteImages: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
 
   async loadAssets() {
-    // ── Load atlas manifest ──
-    let manifest: {
-      terrainAtlas: string;
-      hexTilesAtlas?: string;
-      hexTileSize?: number;
-      hexTileRects?: Record<string, number[]>;
-      decorAtlas: string;
-      cellSize: number;
-      terrainRects: Record<string, number[]>;
-      decorRects: Record<string, number[]>;
-    };
+    // ── Load atlas manifest (and start every atlas image at once) ──
+    let atlas: AtlasDownload;
     try {
-      const res = await fetch('/assets/asset-atlas.json');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      manifest = await res.json();
+      atlas = await downloadAtlas();
     } catch (err) {
       logger.warn('Failed to load asset atlas manifest:', err);
       this.assetsLoaded = false;
       return;
     }
+    const { manifest } = atlas;
 
     const spriteImages: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
-
-    // ── Helper: load an image from URL ──
-    const loadImage = (url: string): Promise<HTMLImageElement> =>
-      new Promise((resolve, reject) => {
-        const img = new Image();
-        img.src = url;
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error(`Failed to load ${url}`));
-      });
 
     // ── Helper: extract a subrect from an image into a NxN canvas ──
     const extractToCanvas = (
@@ -82,7 +141,7 @@ export class HexRenderer {
       // Patterns are scaled to 128px so they tile at a reasonable density
       // on ~52px hex tiles. At native 1024px, each hex only shows a tiny
       // crop of the texture, making adjacent tiles look like different solid colors.
-      const terrainImg = await loadImage(manifest.terrainAtlas);
+      const terrainImg = await atlas.terrain;
       const cellSize = manifest.cellSize;
       const PATTERN_SIZE = 128;
       for (const [name, rect] of Object.entries(manifest.terrainRects)) {
@@ -102,7 +161,7 @@ export class HexRenderer {
 
       // ── 2.5D bevelled hex tile sprites (SBS CC0) ──
       if (manifest.hexTilesAtlas && manifest.hexTileRects) {
-        const hexImg = await loadImage(manifest.hexTilesAtlas);
+        const hexImg = await atlas.hexTiles!;
         const hexCellSize = manifest.hexTileSize ?? 256;
         const hexSprites: Record<string, HTMLImageElement | HTMLCanvasElement> = {};
         for (const [name, rect] of Object.entries(manifest.hexTileRects)) {
@@ -112,7 +171,7 @@ export class HexRenderer {
       }
 
       // ── Decor atlas → individual sprite canvases ──
-      const decorImg = await loadImage(manifest.decorAtlas);
+      const decorImg = await atlas.decor;
       for (const [name, rect] of Object.entries(manifest.decorRects)) {
         spriteImages[name] = extractToCanvas(decorImg, rect, cellSize);
       }
@@ -196,9 +255,7 @@ export class HexRenderer {
       const touchesLand = neighbors.some((n) => n.terrain !== 'ocean');
       if (touchesLand) {
         const time = animTime || 0;
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const prefersReducedMotion = reducedMotion();
 
         // Two concentric pulsating wave rings
         const wave1 = prefersReducedMotion ? 0.95 : 0.92 + 0.03 * Math.sin(time * 2.0);
@@ -354,9 +411,7 @@ export class HexRenderer {
     if (res.production >= 3) icons.push('⚙');
     if (icons.length === 0) return;
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReducedMotion = reducedMotion();
     const time = animTime || 0;
     // Gentle floating offset
     const floatY = prefersReducedMotion ? 0 : Math.sin(time * 2.5 + pos.x * 0.05) * 4;
@@ -388,9 +443,7 @@ export class HexRenderer {
     switch (terrain) {
       case 'forest': {
         const sprite = this.spriteImages['forest_sprite'];
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const prefersReducedMotion = reducedMotion();
         const time = animTime || 0;
         const sway = prefersReducedMotion ? 0 : Math.sin(time * 1.8 + pos.x * 0.02) * 0.05;
 
@@ -471,9 +524,7 @@ export class HexRenderer {
       case 'sacred': {
         // Golden ethereal particles floating on sacred ground
         const time = animTime || 0;
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const prefersReducedMotion = reducedMotion();
         ctx.save();
         for (let p = 0; p < 5; p++) {
           const angle = (p / 5) * Math.PI * 2 + time * 0.5;
@@ -526,9 +577,7 @@ export class HexRenderer {
 
     // Build fast lookup set
     const inTerritory = new Set(city.territory.map((c) => `${c.q},${c.r}`));
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReducedMotion = reducedMotion();
     const time = animTime || 0;
 
     // Pulsating border opacity
