@@ -64,6 +64,16 @@ def find_opencode() -> str | None:
     return first_executable(candidates)
 
 
+def find_devin() -> str | None:
+    """Devin CLI (`devin --print`). REPOCIV_DEVIN_BIN overrides the PATH lookup."""
+    candidates = [
+        shutil.which(os.environ.get("REPOCIV_DEVIN_BIN", "devin")),
+        str(Path.home() / ".local" / "bin" / "devin"),
+        "/usr/local/bin/devin",
+    ]
+    return first_executable(candidates)
+
+
 def find_hermes_cli() -> str | None:
     candidates = [
         shutil.which("hermes"),

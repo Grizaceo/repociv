@@ -1,3 +1,4 @@
+import { bridgeUrl } from './bridgeEnv.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axialDistance, axialNeighbours, type Axial } from './hex.ts';
 import {
@@ -288,7 +289,7 @@ describe('generateWorld with hexes saved by the editor', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos/all-roots') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return {
             ok: true,
             json: async () =>
@@ -400,7 +401,7 @@ describe('generateWorld', () => {
     );
 
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos/all-roots') {
+      if (input === bridgeUrl('/api/repos/all-roots')) {
         return {
           ok: true,
           json: async () => [
@@ -492,7 +493,7 @@ describe('generateWorld', () => {
     );
 
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos/all-roots') {
+      if (input === bridgeUrl('/api/repos/all-roots')) {
         return {
           ok: true,
           json: async () => [
@@ -586,7 +587,7 @@ describe('generateWorld', () => {
       },
     ];
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos/all-roots' || input === '/api/repos/selected') {
+      if (input === bridgeUrl('/api/repos/all-roots') || input === '/api/repos/selected') {
         return { ok: true, json: async () => scanned };
       }
       if (input === '/api/repo-selections') {
@@ -637,7 +638,7 @@ describe('generateWorld', () => {
       repo('repo-nogit', -1),
     ];
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos/all-roots' || input === '/api/repos/selected') {
+      if (input === bridgeUrl('/api/repos/all-roots') || input === '/api/repos/selected') {
         return { ok: true, json: async () => scanned };
       }
       if (input === '/api/repo-selections') {
@@ -686,7 +687,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos/all-roots') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return {
             ok: true,
             json: async () => [
@@ -766,7 +767,7 @@ describe('generateWorld', () => {
     );
 
     const fetchMock = vi.fn(async (input: string) => {
-      if (input === '/api/repos/all-roots') {
+      if (input === bridgeUrl('/api/repos/all-roots')) {
         return {
           ok: true,
           json: async () => [
@@ -837,7 +838,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos/all-roots') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return {
             ok: true,
             json: async () => [
@@ -918,7 +919,7 @@ describe('generateWorld', () => {
       vi.fn(async (input: string) => {
         // /api/repos stays down on purpose: findRepoOnDisk matches by name and
         // would collapse both `api` repos onto the first one (out of scope).
-        if (input === '/api/repos/all-roots') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return { ok: false, status: 500, json: async () => ({}) };
         }
         if (input === '/api/repo-selections') {
@@ -974,7 +975,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos/all-roots') {
+        if (input === bridgeUrl('/api/repos/all-roots')) {
           return { ok: true, json: async () => [repoA, repoB] };
         }
         if (input === '/api/repo-selections') {
@@ -1036,7 +1037,7 @@ describe('generateWorld', () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async (input: string) => {
-          if (input === '/api/repos/all-roots') return { ok: true, json: async () => repos };
+          if (input === bridgeUrl('/api/repos/all-roots')) return { ok: true, json: async () => repos };
           if (input === '/api/repo-selections') {
             return {
               ok: true,
@@ -1091,7 +1092,7 @@ describe('generateWorld', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input === '/api/repos/all-roots') return { ok: true, json: async () => [repo] };
+        if (input === bridgeUrl('/api/repos/all-roots')) return { ok: true, json: async () => [repo] };
         if (input === '/api/repo-selections') {
           return {
             ok: true,

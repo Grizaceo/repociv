@@ -194,6 +194,9 @@ export async function switchToChatUnit(
   ensureChipExists(unitId);
   syncChipActiveState(unitId);
 
+  const { hydrateOwnChat } = await import('./ownHistory.ts');
+  await hydrateOwnChat(unitId);
+  if (getActiveChatUnit() !== unitId) return; // a different tab won the async race
   const { renderChatHistory, renderChatBuffer } = await import('./history.ts');
   renderChatHistory(unitId);
   renderChatBuffer(unitId);

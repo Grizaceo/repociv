@@ -5,6 +5,7 @@ const CAPITAL_ID = 'capital';
 const CAPITAL_NAME: string = import.meta.env.VITE_CAPITAL_NAME || 'Capital';
 
 import { logger } from './logger.ts';
+import { bridgeHeaders, bridgeUrl } from './bridgeEnv.ts';
 import {
   type Axial,
   spiralCoords,
@@ -531,7 +532,7 @@ export async function fetchScannedRepos(): Promise<ScannedRepo[]> {
 }
 
 export async function fetchAllRootsRepos(): Promise<ScannedRepo[]> {
-  const res = await fetch('/api/repos/all-roots');
+  const res = await fetch(bridgeUrl('/api/repos/all-roots'), { headers: bridgeHeaders() });
   if (!res.ok) throw new Error(`/api/repos/all-roots HTTP ${res.status}`);
   return unwrapReposPayload(await res.json());
 }

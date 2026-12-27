@@ -188,6 +188,12 @@ def _migrate_legacy_default_harness() -> None:
     marker = _config_path().parent / _LEGACY_MIGRATION_MARKER
     if marker.exists():
         return
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # Read-only or missing config dir: retry on the next start instead of
+        # failing every profile read (the marker lives next to config.json).
+        return
     raw = _read_raw()
     if "default_harness" not in raw:
         marker.touch()
@@ -240,6 +246,7 @@ def _default_profiles() -> dict[str, dict[str, Any]]:
         "cursor": {"harness": "cursor", "harness_ref": "default", "slot_order": 3},
         "openclaw": {"harness": "openclaw", "harness_ref": "default", "slot_order": 4},
         "opencode": {"harness": "opencode", "harness_ref": "default", "slot_order": 5},
+        "devin": {"harness": "devin", "harness_ref": "default", "slot_order": 6},
     }
 
 

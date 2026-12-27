@@ -1,0 +1,66 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Spawn rail — vertical spawn buttons, left-center of the HUD.
+   Each button opens the same intentional-session wizard as its Ctrl+letter
+   chord (see src/ui/spawnRail.ts). One column, never a sidebar: the map keeps
+   the middle of the screen.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+#spawn-rail {
+  position: fixed;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 440;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  box-sizing: border-box;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  background: var(--panel-bg);
+  font-family: var(--font-ui);
+}
+
+.spawn-rail-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--panel-radius);
+  color: var(--text-primary);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+
+.spawn-rail-btn:hover,
+.spawn-rail-btn:focus-visible {
+  background: var(--panel-hover);
+  border-color: var(--gold-bright);
+  outline: none;
+}
+
+.spawn-rail-btn:active {
+  transform: translateY(1px);
+}
+
+/* Compact on phones: still reachable, half the footprint. */
+@media (max-width: 700px) {
+  #spawn-rail {
+    left: 6px;
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .spawn-rail-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+}

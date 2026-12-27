@@ -2,11 +2,17 @@
 // The modal collects intent before a command is dispatched. It never receives a
 // filesystem path; the bridge resolves the selected map city server-side.
 
-import { getSortedProfiles, type RepoCivProfile } from '../agentProfile.ts';
+import { getSortedProfiles, HARNESS_META, type RepoCivProfile } from '../agentProfile.ts';
 import type { CommandResponse } from '../commandSchema.ts';
 import type { GameState } from '../game.ts';
 import { fetchAgents, runtimeText } from '../terminalPanel.ts';
-import { HERDR_AGENT_LABELS, validateAgentSessionDraft } from './agentSessionStart.ts';
+import {
+  BARE_HARNESS_PREFIX,
+  HERDR_AGENT_LABELS,
+  bareHarnessProfile,
+  profileForSelection,
+  validateAgentSessionDraft,
+} from './agentSessionStart.ts';
 import type { HerdrLaunchDraft, HerdrLaunchKind } from './agentSessionStart.ts';
 
 export interface SessionStartResult {
@@ -158,7 +164,17 @@ export async function openAgentSessionWizard(
         profileSelect.value = options.profileName;
       } else if (options.harness) {
         const harnessProfile = profiles.find((profile) => profile.harness === options.harness);
-        if (harnessProfile) profileSelect.value = harnessProfile.name;
+        // The rail's button names a harness, not a profile: when the registry
+        // has none for it, offer the CLI as-is instead of another harness.
+        if (harnessProfile) {
+          profileSelect.value = harnessProfile.name;
+        } else if (bareHarnessProfile(options.harness)) {
+          const value = `${BARE_HARNESS_PREFIX}${options.harness}`;
+          profileSelect.appendChild(
+            _option(value, `${HARNESS_META[options.harness].label} · sin perfil`),
+          );
+          profileSelect.value = value;
+        }
       }
     }
     missionLabel.textContent = herdr ? 'Primer mensaje (opcional)' : 'Misión inicial';
@@ -173,12 +189,13 @@ export async function openAgentSessionWizard(
       return;
     }
     if (!herdr) {
+      const available = profileSelect.options.length;
       _setStatus(
         status,
-        profiles.length ? '' : 'Creá un perfil antes de iniciar una sesión.',
-        !profiles.length,
+        available ? '' : 'Creá un perfil antes de iniciar una sesión.',
+        !available,
       );
-      submit.disabled = !profiles.length;
+      submit.disabled = !available;
       return;
     }
     _setStatus(status, 'Consultando herdr…');
@@ -226,7 +243,7 @@ export async function openAgentSessionWizard(
         options.onHerdrStarted?.(draft, cityName, result);
         return;
       }
-      const profile = profiles.find((candidate) => candidate.name === profileSelect.value);
+      const profile = profileForSelection(profileSelect.value, profiles);
       const draft = { profile, cityId: citySelect.value, mission: missionInput.value };
       const invalid = validateAgentSessionDraft(draft);
       if (invalid) {

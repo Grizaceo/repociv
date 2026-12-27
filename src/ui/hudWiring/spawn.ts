@@ -80,6 +80,7 @@ function spawnFromProfile(
     hermes: 'hero',
     openclaw: 'hero',
     opencode: 'hero',
+    devin: 'hero',
     praetorian: 'praetorian',
   };
   const type = typeMap[profile.harness] ?? 'hero';
@@ -150,6 +151,7 @@ export function spawnAcceptedSession(
     hermes: 'hero',
     openclaw: 'hero',
     opencode: 'hero',
+    devin: 'hero',
     praetorian: 'praetorian',
   };
   const unit = state.spawnUnit(
